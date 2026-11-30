@@ -87,6 +87,7 @@ export async function api<T>(
     !body ||
     path === '/rooms' ||
     path === '/library' ||
+    /^\/rooms\/[\w-]+\/playlist-queue$/.test(path) ||
     /^\/rooms\/[\w-]+\/(commands|chat|wheel|games(?:\/[\w-]+)?|ty-phu(?:\/[\w-]+)?)$/.test(path);
   return withRetry(
     async () => {
@@ -101,7 +102,9 @@ export async function api<T>(
             method: body ? 'POST' : 'GET',
             headers: { ...headers, Authorization: `Bearer ${session.access_token}` },
             body: payload,
-            signal: AbortSignal.timeout(15000),
+            signal: AbortSignal.timeout(
+              path.includes('playlist-preview') || path.startsWith('/library') ? 60000 : 15000,
+            ),
           });
         } catch {
           throw new AppError('BACKEND_UNAVAILABLE', 503);

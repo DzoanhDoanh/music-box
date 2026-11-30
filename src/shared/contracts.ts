@@ -260,7 +260,13 @@ export const librarySchema = z.discriminatedUnion('action', [
     video_id: z.string().regex(/^[\w-]{11}$/),
     enabled: z.boolean(),
   }),
-  z.object({ action: z.literal('playlist.create'), name: z.string().trim().min(1).max(80) }),
+  z
+    .object({
+      action: z.literal('playlist.create'),
+      name: z.string().trim().min(1).max(80),
+      room_id: uuid.optional(),
+    })
+    .strict(),
   z.object({
     action: z.literal('playlist.rename'),
     id: uuid,

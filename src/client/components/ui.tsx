@@ -167,6 +167,7 @@ export function Modal({
   onCloseAutoFocus?: Dialog.DialogContentProps['onCloseAutoFocus'];
   className?: string;
 }) {
+  const previousFocus = useRef<HTMLElement | null>(null);
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       {trigger && <Dialog.Trigger asChild>{trigger}</Dialog.Trigger>}
@@ -174,7 +175,21 @@ export function Modal({
         <Dialog.Overlay className="dialog-overlay" />
         <Dialog.Content
           className={cn('dialog-content', className)}
-          onCloseAutoFocus={onCloseAutoFocus}
+          onOpenAutoFocus={() => {
+            previousFocus.current =
+              document.activeElement instanceof HTMLElement ? document.activeElement : null;
+          }}
+          onCloseAutoFocus={(event) => {
+            if (onCloseAutoFocus) onCloseAutoFocus(event);
+            else if (
+              !trigger &&
+              previousFocus.current?.isConnected &&
+              previousFocus.current !== document.body
+            ) {
+              event.preventDefault();
+              previousFocus.current.focus({ preventScroll: true });
+            }
+          }}
         >
           <Dialog.Title>{title}</Dialog.Title>
           <Dialog.Description>{description}</Dialog.Description>

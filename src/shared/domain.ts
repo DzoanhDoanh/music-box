@@ -66,6 +66,16 @@ export function orderQueue(entries: QueueEntry[], mode: Settings['queue_mode']):
   );
 }
 export const errorMessages: Record<string, string> = {
+  PLAYLIST_LINK_INVALID: 'Hãy dán liên kết playlist YouTube có chứa list=…',
+  PLAYLIST_UNSUPPORTED:
+    'Mix/Radio, Xem sau và danh sách thích tự động chưa được hỗ trợ. Hãy lưu các bài thành playlist YouTube thông thường rồi nhập lại.',
+  PLAYLIST_INACCESSIBLE:
+    'Không đọc được playlist. Hãy kiểm tra liên kết và đặt playlist thành công khai hoặc không công khai có thể chia sẻ bằng link.',
+  PLAYLIST_LIMIT:
+    'Đã có 50 playlist. Hãy dùng một playlist có sẵn hoặc xóa playlist không cần nữa.',
+  PLAYLIST_FULL: 'Playlist chứa tối đa 500 bài. Hãy chia thành nhiều playlist.',
+  PLAYLIST_CHANGED:
+    'Playlist vừa được chỉnh sửa ở nơi khác. Đã tải lại; hãy thực hiện lại thao tác.',
   DUCK_STALE: 'Cuộc đua vừa thay đổi. Dữ liệu đang được đồng bộ lại.',
   DUCK_SONG_DISABLED: 'Chủ phòng đã tắt đua bài hát. Cuộc đua đã xuất phát vẫn tiếp tục.',
   DUCK_SONG_LIMIT: 'Số bài vượt giới hạn đua bài hát của phòng. Hãy giảm số bài tham gia.',

@@ -7,6 +7,9 @@ import { AppError, formatTime, parseYouTubeUrl } from '../../shared/domain';
 import { api } from '../lib/api';
 import { Button, Empty, Loading } from './ui';
 import Recommendations from './Recommendations';
+import SaveToPlaylist from './SaveToPlaylist';
+import PlaylistImport from './PlaylistImport';
+import { parsePlaylistUrl } from '../../shared/playlists';
 import { useVoiceSearch } from '../lib/voice-search';
 const normalizeQuery = (value: string) => value.trim().replace(/\s+/g, ' ').toLowerCase();
 
@@ -71,6 +74,7 @@ export default function SearchPanel({
     [link, setLink] = useState(''),
     [busy, setBusy] = useState<string | null>(null);
   const adding = useRef(false);
+  const [importing, setImporting] = useState(false);
   const linkInput = useRef<HTMLInputElement>(null);
   const voice = useVoiceSearch(setInput);
   const listening = voice.state !== 'idle';
@@ -214,6 +218,10 @@ export default function SearchPanel({
         className="link-form"
         onSubmit={(e) => {
           e.preventDefault();
+          if (parsePlaylistUrl(link)) {
+            setImporting(true);
+            return;
+          }
           const id = parseYouTubeUrl(link);
           if (!id) {
             toast.error('Hãy nhập liên kết YouTube hợp lệ.');
@@ -242,6 +250,23 @@ export default function SearchPanel({
           <Plus size={17} /> Thêm bài
         </Button>
       </form>
+      {parsePlaylistUrl(link) && (
+        <div className="collection-notice">
+          Liên kết có chứa playlist.{' '}
+          <Button onClick={() => setImporting(true)}>Nhập cả playlist</Button>
+          {parseYouTubeUrl(link) && (
+            <Button onClick={() => void add(parseYouTubeUrl(link)!)}>Chỉ thêm bài này</Button>
+          )}
+        </div>
+      )}
+      {importing && (
+        <PlaylistImport
+          roomId={snapshot.room.id}
+          manager={snapshot.role !== 'member'}
+          initialUrl={link}
+          onClose={() => setImporting(false)}
+        />
+      )}
       {input.trim().length < 2 ? (
         <Recommendations
           key={`${snapshot.room.id}:${snapshot.me}`}
@@ -294,6 +319,11 @@ export default function SearchPanel({
                 >
                   {exists ? <Check size={18} /> : <Plus size={18} />}
                 </Button>
+                <SaveToPlaylist
+                  roomId={snapshot.room.id}
+                  manager={snapshot.role !== 'member'}
+                  ids={[song.youtube_video_id]}
+                />
               </article>
             );
           })}

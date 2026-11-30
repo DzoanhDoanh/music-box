@@ -49,6 +49,22 @@ const flush = async () => {
 afterEach(() => vi.useRealTimers());
 
 describe('shared room transport', () => {
+  it('delivers playlist changes without creating another transport or listening presence', async () => {
+    const f = fixture(),
+      onLibrary = vi.fn();
+    const stop = f.service.subscribeNotices('A', 'alice', { onLibrary });
+    f.service.subscribeChat('A', 'alice', callbacks());
+    const channel = f.created[0];
+    channel.status('SUBSCRIBED');
+    await flush();
+    channel.event('library.updated');
+    expect(onLibrary).toHaveBeenCalledTimes(1);
+    expect(f.client.channel).toHaveBeenCalledTimes(1);
+    expect(channel.track).not.toHaveBeenCalled();
+    stop();
+    channel.event('library.updated');
+    expect(onLibrary).toHaveBeenCalledTimes(1);
+  });
   it('keeps duck channels private, validates reactions and resyncs without room presence', async () => {
     const f = fixture(),
       duck = callbacks(),

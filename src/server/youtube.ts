@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { AppError, durationSeconds } from '../shared/domain';
 import type { MusicRegion, Song } from '../shared/contracts';
+import type { ImportPage } from '../shared/playlists';
 const videoSchema = z.object({
   id: z.string(),
   snippet: z.object({
@@ -26,6 +27,8 @@ export interface YouTubePort {
   video(id: string): Promise<Song>;
   search(query: string): Promise<Song[]>;
   popularMusic(region?: MusicRegion): Promise<Song[]>;
+  videos?(ids: string[]): Promise<Song[]>;
+  playlist?(id: string, pageToken?: string): Promise<ImportPage>;
 }
 export class YouTubeService implements YouTubePort {
   constructor(
@@ -59,6 +62,10 @@ export class YouTubeService implements YouTubePort {
       const body = await response.json().catch(() => null);
       const text = JSON.stringify(body);
       const quota = /quotaExceeded|dailyLimitExceeded/.test(text);
+      if (path === 'playlistItems' || path === 'playlists') {
+        if (/playlistNotFound|playlistItemsNotAccessible|playlistForbidden|forbidden/.test(text))
+          throw new AppError('PLAYLIST_INACCESSIBLE', 404);
+      }
       console.warn(
         JSON.stringify({
           service: 'youtube',
@@ -102,7 +109,7 @@ export class YouTubeService implements YouTubePort {
       (restriction?.allowed !== undefined && !restriction.allowed.includes('VN'));
     if (
       !v.status.embeddable ||
-      v.status.privacyStatus !== 'public' ||
+      !['public', 'unlisted'].includes(v.status.privacyStatus) ||
       v.status.uploadStatus !== 'processed' ||
       v.snippet.liveBroadcastContent !== 'none' ||
       !duration ||
@@ -127,6 +134,58 @@ export class YouTubeService implements YouTubePort {
     const song = this.normalize(body.items[0]);
     if (!song) throw new AppError('VIDEO_UNAVAILABLE');
     return song;
+  }
+  async videos(ids: string[]): Promise<Song[]> {
+    if (!ids.length) return [];
+    if (ids.length > 50) throw new AppError('INVALID_INPUT');
+    const body = this.parse(
+      z.object({ items: z.array(z.unknown()) }),
+      await this.call('videos', {
+        id: [...new Set(ids)].join(','),
+        part: 'snippet,contentDetails,status',
+      }),
+    );
+    return body.items.map((v) => this.normalize(v)).filter((v): v is Song => v !== null);
+  }
+  async playlist(id: string, pageToken?: string): Promise<ImportPage> {
+    const [metadata, page] = await Promise.all([
+      this.call('playlists', { id, part: 'snippet,contentDetails' }),
+      this.call('playlistItems', {
+        playlistId: id,
+        part: 'contentDetails',
+        maxResults: '50',
+        ...(pageToken ? { pageToken } : {}),
+      }),
+    ]);
+    const info = this.parse(
+      z.object({
+        items: z.array(
+          z.object({
+            snippet: z.object({ title: z.string() }),
+            contentDetails: z.object({ itemCount: z.number() }),
+          }),
+        ),
+      }),
+      metadata,
+    ).items[0];
+    if (!info) throw new AppError('PLAYLIST_INACCESSIBLE', 404);
+    const entries = this.parse(
+      z.object({
+        nextPageToken: z.string().optional(),
+        items: z.array(z.object({ contentDetails: z.object({ videoId: z.string() }) })),
+      }),
+      page,
+    );
+    const ids = entries.items.map((i) => i.contentDetails.videoId);
+    const songs = new Map((await this.videos(ids)).map((s) => [s.youtube_video_id, s]));
+    return {
+      playlist_id: id,
+      title: info.snippet.title,
+      total: info.contentDetails.itemCount,
+      items: ids.map((id) => songs.get(id)).filter((s): s is Song => Boolean(s)),
+      unavailable: ids.filter((id) => !songs.has(id)).length,
+      next_page_token: entries.nextPageToken,
+    };
   }
   async popularMusic(region: MusicRegion = 'VN'): Promise<Song[]> {
     const body = this.parse(

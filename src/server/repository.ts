@@ -208,8 +208,10 @@ export class SupabaseRepository implements RoomStore, IdentityPort {
         .limit(200),
       this.db
         .from('playlists')
-        .select('id,name,items:playlist_items(id,song:songs(*))')
+        .select('id,name,items:playlist_items(id,position,song:songs(*))')
         .eq('user_id', actor)
+        .is('room_id', null)
+        .order('position', { referencedTable: 'playlist_items' })
         .order('created_at')
         .limit(50),
       this.db.from('profiles').select('name').eq('id', actor).maybeSingle(),

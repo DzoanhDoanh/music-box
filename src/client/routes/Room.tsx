@@ -42,6 +42,7 @@ import { hostIsAvailable, musicPlayer } from '../lib/playback-sync';
 import { AppError, orderQueue, formatTime } from '../../shared/domain';
 import { isConnectionError } from '../../shared/auth-errors';
 import type { Library as LibraryData, Song } from '../../shared/contracts';
+import SaveToPlaylist from '../components/SaveToPlaylist';
 import {
   AsyncButton,
   Brand,
@@ -559,6 +560,14 @@ export default function RoomPage() {
                       ? 'Âm thanh phát ở máy host'
                       : 'Mỗi thiết bị có thể bật nghe'}
                   </p>
+                  {active && (
+                    <SaveToPlaylist
+                      roomId={id}
+                      manager={manager}
+                      ids={[active.youtube_video_id]}
+                      label="Lưu bài đang nghe"
+                    />
+                  )}
                 </div>
                 <div className="now-decoration">
                   <AudioLines size={76} />
@@ -843,6 +852,11 @@ export default function RoomPage() {
                                   </AsyncButton>
                                 );
                               })()}
+                              <SaveToPlaylist
+                                roomId={id}
+                                manager={manager}
+                                ids={[entry.youtube_video_id]}
+                              />{' '}
                               {(manager ||
                                 (entry.requested_by === snapshot.me &&
                                   snapshot.settings.allow_remove_own)) &&
@@ -948,7 +962,27 @@ export default function RoomPage() {
                 {tab === 'settings' && snapshot.role === 'owner' && (
                   <RoomSettings snapshot={snapshot} execute={room.execute} />
                 )}
-                {tab === 'library' && <Library execute={room.execute} />}
+                {tab === 'library' && (
+                  <Library
+                    snapshot={snapshot}
+                    execute={room.execute}
+                    onStart={
+                      hostLease
+                        ? async () => {
+                            const fresh = await room.refetch();
+                            if (fresh.error || !fresh.data)
+                              throw fresh.error ?? new Error('Không đọc được trạng thái phát.');
+                            return room.execute({
+                              action: fresh.data.playback.entry_id ? 'next' : 'play',
+                              controller_id: hostLease.controller,
+                              fence: hostLease.fence,
+                              run_id: fresh.data.playback.run_id,
+                            });
+                          }
+                        : undefined
+                    }
+                  />
+                )}
                 {tab === 'admin' && manager && (
                   <AdminPanel snapshot={snapshot} execute={room.execute} />
                 )}
@@ -1033,6 +1067,7 @@ function HistoryPanel({ roomId, add }: { roomId: string; add: (id: string) => Pr
                   {new Date(e.played_at).toLocaleString('vi-VN')}
                 </span>
               </div>
+              <SaveToPlaylist roomId={roomId} ids={[e.entry.song.youtube_video_id]} />
               <span className="badge">
                 {e.status === 'PLAYED'
                   ? 'Đã phát'

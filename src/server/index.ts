@@ -23,6 +23,11 @@ import { GameService, settleDueGames } from './services/game';
 import { createGameSchema, gameCommandSchema } from '../shared/game/contracts';
 import { RoomCommandService } from './services/commands';
 import { PlaylistService } from './services/library';
+import {
+  playlistMutationSchema,
+  playlistImportSchema,
+  playlistQueueSchema,
+} from '../shared/playlists';
 import { MaintenanceService, SearchService } from './services/search';
 import { RecommendationService } from './services/recommendations';
 import { wheelCommandSchema, type WheelSnapshot, type WheelResult } from '../shared/wheel';
@@ -156,7 +161,7 @@ app.use('/api/v1/*', async (c, next) => {
     auth,
     rooms: new RoomService(store, actor),
     commands: new RoomCommandService(store, actor, youtube),
-    library: new PlaylistService(store, actor),
+    library: new PlaylistService(store, actor, youtube),
     search: new SearchService(store, youtube, actor),
     recommendations: new RecommendationService(store, youtube, actor),
     chat: new ChatService(store, actor),
@@ -804,12 +809,36 @@ app.get('/api/v1/youtube/search', async (c) =>
   ),
 );
 app.get('/api/v1/library', async (c) => c.json(await c.get('services').library.read()));
+app.get('/api/v1/library/workspace', async (c) =>
+  c.json(await c.get('services').library.workspace(uuid.parse(c.req.query('room')))),
+);
+app.post('/api/v1/library/import-preview', async (c) => {
+  const input = playlistImportSchema.parse(await c.req.json());
+  return c.json(await c.get('services').library.importPage(input.url, input.page_token));
+});
+app.post('/api/v1/rooms/:id/playlist-preview', async (c) => {
+  const input = playlistQueueSchema.parse(await c.req.json());
+  return c.json(
+    await c.get('services').library.previewQueue(uuid.parse(c.req.param('id')), input.video_ids),
+  );
+});
+app.post('/api/v1/rooms/:id/playlist-queue', async (c) =>
+  c.json(
+    await c
+      .get('services')
+      .library.enqueue(
+        uuid.parse(c.req.param('id')),
+        playlistQueueSchema.parse(await c.req.json()),
+        requestKey(c.req.header('Idempotency-Key')),
+      ),
+  ),
+);
 app.post('/api/v1/library', async (c) =>
   c.json(
     await c
       .get('services')
       .library.execute(
-        librarySchema.parse(await c.req.json()),
+        z.union([librarySchema, playlistMutationSchema]).parse(await c.req.json()),
         requestKey(c.req.header('Idempotency-Key')),
       ),
   ),

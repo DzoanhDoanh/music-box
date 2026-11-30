@@ -8,6 +8,7 @@ export interface RoomSubscription {
   onConnection(message: string): void;
   onResync(): void;
   onChat?(): void;
+  onLibrary?(): void;
   onGames?(): void;
   onBauNotice?(): void;
   onWallet?(user: string): void;
@@ -196,6 +197,9 @@ export class RealtimeService {
         })
         .on('broadcast', { event: 'chat.updated' }, () => {
           if (!entry.stopped) for (const { callbacks } of entry.observers) callbacks.onChat?.();
+        })
+        .on('broadcast', { event: 'library.updated' }, () => {
+          if (!entry.stopped) for (const { callbacks } of entry.observers) callbacks.onLibrary?.();
         })
         .on('broadcast', { event: 'games.updated' }, () => {
           if (!entry.stopped) for (const { callbacks } of entry.observers) callbacks.onGames?.();
