@@ -37,7 +37,7 @@ export default function RoomSettings({
         // Keep the shared command schema strict at the API boundary.
         const parsed = settingsSchema.strip().safeParse(settings);
         if (!parsed.success) {
-          toast.error('Hãy kiểm tra lại giới hạn đã nhập.');
+          toast.error('Hãy kiểm tra lại cài đặt đã nhập.');
           return;
         }
         setPending(true);
@@ -152,9 +152,7 @@ export default function RoomSettings({
           {(
             [
               { key: 'capacity', label: 'Số thành viên tối đa', min: 2, max: 200 },
-              { key: 'max_per_member', label: 'Số bài mỗi người', min: 1, max: 30 },
               { key: 'max_queue', label: 'Tổng bài trong hàng chờ', min: 1, max: 500 },
-              { key: 'max_duration', label: 'Thời lượng tối đa (giây)', min: 30, max: 14400 },
             ] as const
           ).map((f) => (
             <label key={f.key}>

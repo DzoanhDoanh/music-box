@@ -10,9 +10,7 @@ export const displayName = z.string().trim().min(2).max(40);
 export const settingsSchema = z
   .object({
     capacity: z.number().int().min(2).max(200),
-    max_per_member: z.number().int().min(1).max(30),
     max_queue: z.number().int().min(1).max(500),
-    max_duration: z.number().int().min(30).max(14400),
     queue_mode: z.enum(['FIFO', 'VOTING', 'FAIR', 'MANUAL']),
     playback_mode: z.enum(['HOST_ONLY', 'ALL_DEVICES']).default('HOST_ONLY'),
     voting: z.boolean(),
@@ -25,12 +23,16 @@ export const settingsSchema = z
     locked: z.boolean(),
   })
   .strict();
+// Older open tabs may still submit these retired settings. Preserve their payload
+// for receipt/retry compatibility; the database ignores both fields on writes.
+const settingsCommandSchema = settingsSchema.extend({
+  max_per_member: z.number().int().min(1).max(30).optional(),
+  max_duration: z.number().int().min(30).max(14400).optional(),
+});
 export type Settings = z.infer<typeof settingsSchema>;
 export const defaultSettings: Settings = {
   capacity: 30,
-  max_per_member: 5,
   max_queue: 100,
-  max_duration: 900,
   queue_mode: 'VOTING',
   playback_mode: 'HOST_ONLY',
   voting: true,
@@ -76,7 +78,7 @@ export const commandSchema = z.discriminatedUnion('action', [
   z.object({ action: z.enum(['clear', 'rotate_code']) }),
   z.object({
     action: z.literal('settings'),
-    settings: settingsSchema,
+    settings: settingsCommandSchema,
     name: z.string().min(2).max(80),
     description: z.string().max(240),
     pin: z.string().max(32).optional(),

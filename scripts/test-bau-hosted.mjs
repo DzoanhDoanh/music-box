@@ -232,7 +232,7 @@ try {
     action: 'settings',
     name: music.room.name,
     description: music.room.description,
-    settings: { ...musicSettings, allow_duplicates: true, queue_mode: 'MANUAL', max_per_member: 8 },
+    settings: { ...musicSettings, allow_duplicates: true, queue_mode: 'MANUAL' },
   });
   const songs = checked(
     await service
@@ -240,7 +240,6 @@ try {
       .select('youtube_video_id')
       .gt('verified_at', new Date(Date.now() - 20 * 3600000).toISOString())
       .gt('duration', 1)
-      .lt('duration', music.settings.max_duration)
       .limit(1),
     'verified song',
   );

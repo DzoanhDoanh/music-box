@@ -26,8 +26,7 @@ export function recommend(
     if (item.status === 'PLAYED') counts.set(id, (counts.get(id) ?? 0) + 1);
   }
   for (const [id, status] of latest) if (status !== 'PLAYED') blocked.add(id);
-  const valid = (song: Song) =>
-    Boolean(song.channel.trim()) && song.duration > 1 && song.duration <= context.maxDuration;
+  const valid = (song: Song) => Boolean(song.channel.trim()) && song.duration > 1;
   const available = (song: Song) => valid(song) && !blocked.has(song.youtube_video_id);
   for (const item of history) {
     if (item.song && latest.get(item.song.youtube_video_id) === 'PLAYED' && valid(item.song))

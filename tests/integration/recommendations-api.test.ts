@@ -43,7 +43,6 @@ describe('recommendation API with Supabase HTTP fixtures', () => {
           return Response.json({ payload: { items: [] } });
         }
         expect(url.searchParams.get('room_id')).toBe('eq.' + room);
-        if (path.endsWith('/room_settings')) return Response.json({ max_duration: 900 });
         if (path.endsWith('/queue_entries')) {
           expect(url.searchParams.get('limit')).toBe('500');
           return Response.json([]);

@@ -18,10 +18,10 @@ const heard = (id: string, status = 'PLAYED', day = 15, channel?: string) => ({
   status,
   played_at: `2026-11-${day}T00:00:00Z`,
 });
-const context = (): RecommendationContext => ({ maxDuration: 900, queue: [], history: [] });
+const context = (): RecommendationContext => ({ queue: [], history: [] });
 
 describe('room recommendations', () => {
-  it('excludes queued, failed, skipped, removed metadata and overlong videos across both groups', () => {
+  it('excludes queued, failed, skipped and removed metadata, while retaining long videos', () => {
     const data = context();
     data.queue = [{ status: 'PENDING', song: song('queued') }];
     data.history = [
@@ -34,12 +34,12 @@ describe('room recommendations', () => {
       song('bad'),
       song('skip'),
       song('queued'),
-      song('long', 'channel', 901),
+      song('long', 'channel', 18000),
       song('gone', '', 1),
       song('new'),
     ]);
     expect(result.familiar.map((item) => item.song.youtube_video_id)).toEqual(['good']);
-    expect(result.discover.map((item) => item.song.youtube_video_id)).toEqual(['new']);
+    expect(result.discover.map((item) => item.song.youtube_video_id)).toEqual(['new', 'long']);
   });
   it('uses latest playback outcome and counts completed listens, not skips, as preference', () => {
     const data = context();

@@ -167,8 +167,7 @@ export class SupabaseRepository implements RoomStore, IdentityPort {
     return { audit: checked(audit), bans: checked(bans) };
   }
   async recommendationContext(room: string): Promise<RecommendationContext> {
-    const [settings, queue, history] = await Promise.all([
-      this.db.from('room_settings').select('max_duration').eq('room_id', room).single(),
+    const [queue, history] = await Promise.all([
       this.db
         .from('queue_entries')
         .select('status,song:songs(*)')
@@ -186,10 +185,7 @@ export class SupabaseRepository implements RoomStore, IdentityPort {
         .limit(300)
         .returns<{ status: string; played_at: string; entry: { song: Song | null } | null }[]>(),
     ]);
-    const configuration = checked(settings);
-    if (!configuration) throw new AppError('BACKEND_UNAVAILABLE', 503);
     return {
-      maxDuration: configuration.max_duration,
       queue: checked(queue) ?? [],
       history: (checked(history) ?? []).map((row) => ({
         status: row.status,

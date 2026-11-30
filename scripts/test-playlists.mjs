@@ -135,7 +135,7 @@ try {
     );
   });
   await check(
-    'member limits, authorization, duplicates and queue changes reject whole batch',
+    'queue capacity, authorization, duplicates and queue changes reject whole batch',
     async () => {
       await assert.rejects(
         queue(member, { video_ids: ids.slice(30), mode: 'replace', expected_queue: [] }),
@@ -153,15 +153,16 @@ try {
         queue(owner, { video_ids: ids.slice(30), mode: 'replace', expected_queue: [] }),
         /QUEUE_CHANGED/,
       );
-      await sql`update public.room_settings set max_per_member=2 where room_id=${room.id}`;
+      await sql`update public.room_settings set max_queue=32 where room_id=${room.id}`;
       await assert.rejects(
         queue(member, { video_ids: ids.slice(30), mode: 'append' }),
-        /MEMBER_LIMIT/,
+        /QUEUE_FULL/,
       );
       assert.equal(
         (await sql`select count(*)::int n from public.queue_entries where room_id=${room.id}`)[0].n,
         30,
       );
+      await sql`update public.room_settings set max_queue=100 where room_id=${room.id}`;
     },
   );
   await check(
@@ -232,6 +233,101 @@ try {
     async () => {
       await sql`insert into public.bans values(${room.id},${member},now())`;
       await assert.rejects(workspace(member), /PERMISSION_DENIED/);
+    },
+  );
+  await check(
+    'retired member and duration limits do not block single or batch enqueue in existing rooms',
+    async () => {
+      const unlimited = (
+        await sql`select public.create_room(${owner}::uuid,'No song limits','','',${randomUUID()}::uuid) r`
+      )[0].r;
+      await sql`select public.join_room(${member}::uuid,${unlimited.code},'Listener','')`;
+      // Old room configuration remains stored but cannot restrict new requests.
+      await sql`update public.room_settings set max_per_member=1,max_duration=30,max_queue=36 where room_id=${unlimited.id}`;
+      await sql`update public.songs set duration=18000 where youtube_video_id=${ids[0]}`;
+      const command = async (actor, body, key = randomUUID()) =>
+        (
+          await sql`select public.room_command(${actor}::uuid,${unlimited.id}::uuid,${key}::uuid,${sql.json(body)}::jsonb) r`
+        )[0].r;
+      const batch = async (actor, body, key = randomUUID()) =>
+        (
+          await sql`select public.playlist_enqueue(${actor}::uuid,${unlimited.id}::uuid,${key}::uuid,${sql.json(body)}::jsonb) r`
+        )[0].r;
+      for (const id of ids.slice(0, 31)) await command(member, { action: 'enqueue', video_id: id });
+      const body = { video_ids: ids.slice(31), mode: 'append' },
+        key = randomUUID();
+      assert.equal((await batch(member, body, key)).added, 4);
+      assert.equal((await batch(member, body, key)).added, 4);
+      let stored = (await sql`select * from public.room_settings where room_id=${unlimited.id}`)[0];
+      const settings = Object.fromEntries(
+        Object.entries(stored).filter(
+          ([key]) => !['room_id', 'updated_at', 'max_per_member', 'max_duration'].includes(key),
+        ),
+      );
+      await command(owner, {
+        action: 'settings',
+        settings,
+        name: 'No song limits',
+        description: '',
+      });
+      await command(owner, {
+        action: 'settings',
+        settings: { ...settings, max_per_member: 2, max_duration: 60 },
+        name: 'No song limits',
+        description: '',
+      });
+      stored = (await sql`select * from public.room_settings where room_id=${unlimited.id}`)[0];
+      assert.equal(stored.max_per_member, 1);
+      assert.equal(stored.max_duration, 30);
+      await sql`update public.room_settings set max_queue=35 where room_id=${unlimited.id}`;
+      await sql`insert into public.songs(youtube_video_id,title,channel,thumbnail,duration) values('longtrack01','Long track','Artist','https://i.ytimg.com/test.jpg',18000)`;
+      await assert.rejects(
+        command(member, { action: 'enqueue', video_id: 'longtrack01' }),
+        /QUEUE_FULL/,
+      );
+      await assert.rejects(
+        batch(member, { video_ids: ['longtrack01'], mode: 'append' }),
+        /QUEUE_FULL/,
+      );
+      await sql`update public.room_settings set max_queue=36 where room_id=${unlimited.id}`;
+      assert.equal((await batch(member, { video_ids: ['longtrack01'], mode: 'append' })).added, 1);
+      assert.equal(
+        (
+          await sql`select count(*)::int n from public.queue_entries where room_id=${unlimited.id}`
+        )[0].n,
+        36,
+      );
+      await assert.rejects(
+        command(outsider, { action: 'enqueue', video_id: ids[0] }),
+        /PERMISSION_DENIED/,
+      );
+      await sql`update public.room_settings set max_queue=40,requests_enabled=false where room_id=${unlimited.id}`;
+      await assert.rejects(
+        command(member, { action: 'enqueue', video_id: ids[0] }),
+        /REQUESTS_DISABLED/,
+      );
+      await assert.rejects(
+        batch(member, { video_ids: [ids[0]], mode: 'append' }),
+        /REQUESTS_DISABLED/,
+      );
+      for (const signature of [
+        'public.room_command(uuid,uuid,uuid,jsonb)',
+        'public.playlist_enqueue(uuid,uuid,uuid,jsonb)',
+        'public.bau_cua_command(uuid,uuid,uuid,uuid,jsonb,text)',
+      ]) {
+        assert.equal(
+          (
+            await sql`select has_function_privilege('authenticated',${signature},'execute') permitted`
+          )[0].permitted,
+          false,
+        );
+        assert.equal(
+          (
+            await sql`select has_function_privilege('service_role',${signature},'execute') permitted`
+          )[0].permitted,
+          true,
+        );
+      }
     },
   );
   console.log(`PLAYLIST DATABASE: ${count} checks passed.`);

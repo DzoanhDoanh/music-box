@@ -572,8 +572,6 @@ export async function testBauCuaCases({ sql, check }) {
         const restore = () => s.cmd(s.owner, { action: 'restore', penalty, entry: song });
         await sql`update public.room_settings set max_queue=1 where room_id=${s.room.id}`;
         await assert.rejects(restore(), /QUEUE_FULL/);
-        await sql`update public.room_settings set max_queue=100,max_per_member=1 where room_id=${s.room.id}`;
-        await assert.rejects(restore(), /QUEUE_FULL/);
         assert.equal(
           (await sql`select status from public.queue_entries where id=${song}`)[0].status,
           'REMOVED',
@@ -584,7 +582,8 @@ export async function testBauCuaCases({ sql, check }) {
           )[0].restored,
           false,
         );
-        await sql`update public.room_settings set max_per_member=5 where room_id=${s.room.id}`;
+        // Retired limits do not prevent restoring songs, even with legacy low values.
+        await sql`update public.room_settings set max_queue=100,max_per_member=1,max_duration=30 where room_id=${s.room.id}`;
         await restore();
         assert.equal(
           (await sql`select status from public.queue_entries where id=${song}`)[0].status,

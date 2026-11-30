@@ -3,7 +3,6 @@ import type { RoomCommand, Snapshot, Song } from '../shared/contracts';
 export type ReadModel = Record<string, unknown>;
 export type CommandResult = { playback: Snapshot['playback']; version: number };
 export interface RecommendationContext {
-  maxDuration: number;
   queue: { status: string; song: Song | null }[];
   history: { status: string; played_at: string; song: Song | null }[];
 }

@@ -673,3 +673,40 @@ test('full playlist shows its limit and prevents an add', async ({ page }) => {
   ).toBeDisabled();
   expect(commands).toEqual([]);
 });
+
+test('member can queue a long playlist despite retired limits, while total capacity still applies', async ({
+  page,
+}) => {
+  const { state, songs, batches } = await fixture(page);
+  state.role = 'member';
+  state.members[0].role = 'member';
+  state.settings = Object.assign({}, state.settings, {
+    max_per_member: 1,
+    max_duration: 30,
+    max_queue: 40,
+  });
+  songs[0].duration = 18000;
+  async function replay() {
+    await page.reload();
+    await chooseRoomTab(page, 'Thư viện của tôi');
+    await page.getByRole('button', { name: /Chiều nay nghe gì/ }).click();
+    await page.getByRole('button', { name: 'Nghe lại', exact: true }).click();
+    await expect(page.locator('.collection-pick')).toHaveCount(30);
+  }
+  await replay();
+  await expect(page.getByText('Vượt thời lượng của phòng', { exact: true })).toHaveCount(0);
+  await expect(page.locator('.collection-pick input:checked')).toHaveCount(30);
+  await page.getByRole('button', { name: 'Thêm vào hàng chờ · 30 bài', exact: true }).click();
+  await expect.poll(() => batches.length).toBe(1);
+  expect(batches[0].video_ids).toHaveLength(30);
+  state.settings.max_queue = 10;
+  await replay();
+  await expect(
+    page.getByRole('button', { name: 'Thêm vào hàng chờ · 30 bài', exact: true }),
+  ).toBeDisabled();
+  await page.getByRole('button', { name: 'Chọn 10 bài đầu', exact: true }).click();
+  await expect(
+    page.getByRole('button', { name: 'Thêm vào hàng chờ · 10 bài', exact: true }),
+  ).toBeEnabled();
+  expect(batches).toHaveLength(1);
+});

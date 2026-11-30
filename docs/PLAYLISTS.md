@@ -23,7 +23,7 @@ Xác minh bổ sung Mix ngày 30/11/2026: link `RDQN1UbY3S_SM` trả 25/25 bài 
 
 Commit Mix `6150656` đã lên GitHub (`master` và `codex/voice-lucky-wheel`) và public tại https://roomtune.dzoanh.me. Kiểm tra thực tế qua HTTPS: đọc 25 bài từ Mix, xem trước/chọn/lưu thành playlist mới trên desktop và mobile, giữ đúng thứ tự và không đổi hàng chờ. Phòng và tài khoản thử đã được dọn theo ID của lượt chạy; toàn bộ asset public khớp bản phát hành, health và bảo vệ đường dẫn riêng đều đạt. Không có migration database; chỉ tiến trình ứng dụng được đổi bản, tunnel được giữ nguyên, bản ứng dụng cũ được lưu để khôi phục. Nếu đang mở tab cũ, tải lại trang một lần để dùng phần nhập Mix.
 
-**Nghe lại** mở hộp chọn bài, nối vào hàng chờ hoặc xác nhận thay hàng chờ; có thể trộn thứ tự cho lượt nghe. Thay hàng chờ chỉ dành cho chủ phòng/quản trị viên khi biểu quyết đổi vị trí đang tắt. Bài đang phát được giữ trừ khi máy giữ host chọn phát ngay. Quyền yêu cầu bài, duyệt bài, sức chứa, thời lượng và chế độ sắp xếp của phòng vẫn được kiểm tra ở server. Không tự cắt playlist còn 20 bài như luồng cũ.
+**Nghe lại** mở hộp chọn bài, nối vào hàng chờ hoặc xác nhận thay hàng chờ; có thể trộn thứ tự cho lượt nghe. Thay hàng chờ chỉ dành cho chủ phòng/quản trị viên khi biểu quyết đổi vị trí đang tắt. Bài đang phát được giữ trừ khi máy giữ host chọn phát ngay. Quyền yêu cầu bài, duyệt bài, tổng sức chứa hàng chờ và chế độ sắp xếp của phòng vẫn được kiểm tra ở server. Không giới hạn riêng số bài theo thành viên hoặc thời lượng mỗi bài; không tự cắt playlist còn 20 bài như luồng cũ.
 
 ## Kiểm thử và phát hành
 

@@ -51,13 +51,7 @@ export default function Recommendations({
   const [source, setSource] = useState<'ALL' | MusicRegion>('ALL');
   const [visible, setVisible] = useState({ familiar: 6, discover: 12 });
   const query = useQuery({
-    queryKey: [
-      'recommendations',
-      snapshot.room.id,
-      snapshot.me,
-      snapshot.playback.entry_id,
-      snapshot.settings.max_duration,
-    ],
+    queryKey: ['recommendations', snapshot.room.id, snapshot.me, snapshot.playback.entry_id],
     queryFn: () =>
       api<RecommendationFeed>(
         `/rooms/${snapshot.room.id}/recommendations`,

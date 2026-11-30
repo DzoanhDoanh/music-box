@@ -28,6 +28,8 @@ async function fixture(
   // The hosted snapshot returns the database row, including read-only metadata.
   const storedSettings = {
     ...defaultSettings,
+    max_per_member: 1,
+    max_duration: 30,
     room_id: roomId,
     updated_at: new Date().toISOString(),
   };
@@ -1678,6 +1680,9 @@ test('owner settings and host claim survive snapshot reconciliation', async ({ p
   await page.goto(`/room/${roomId}`);
   await tab(page, 'Cài đặt phòng');
   await page.getByLabel('Số thành viên tối đa').fill('40');
+  await expect(page.getByLabel('Số bài mỗi người', { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel('Thời lượng tối đa (giây)', { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel('Tổng bài trong hàng chờ', { exact: true })).toBeVisible();
   await page.getByLabel('Thiết bị phát nhạc', { exact: true }).selectOption('ALL_DEVICES');
   await page.getByRole('button', { name: 'Lưu cài đặt', exact: true }).click();
   await expect.poll(() => f.state.settings.capacity).toBe(40);
@@ -1685,6 +1690,8 @@ test('owner settings and host claim survive snapshot reconciliation', async ({ p
   const saved = f.commands.find((c) => c.action === 'settings')!;
   expect(saved.settings).not.toHaveProperty('room_id');
   expect(saved.settings).not.toHaveProperty('updated_at');
+  expect(saved.settings).not.toHaveProperty('max_per_member');
+  expect(saved.settings).not.toHaveProperty('max_duration');
   await expect(
     page.getByRole('button', { name: 'Bật nghe trên thiết bị này', exact: true }),
   ).toBeVisible();

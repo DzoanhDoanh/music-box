@@ -60,7 +60,6 @@ export default function PlaylistQueue({
       (mode === 'append' && ['PENDING', 'QUEUED'].includes(e.status)),
   );
   function reason(song: Song) {
-    if (song.duration > snapshot.settings.max_duration) return 'Vượt thời lượng của phòng';
     if (
       !snapshot.settings.allow_duplicates &&
       kept.some((e) => e.youtube_video_id === song.youtube_video_id)
@@ -69,16 +68,7 @@ export default function PlaylistQueue({
     return '';
   }
   const chosen = items.filter((s) => selected.has(s.youtube_video_id) && !reason(s));
-  const capacity = Math.max(
-    0,
-    Math.min(
-      snapshot.settings.max_queue - kept.length,
-      manager
-        ? 500
-        : snapshot.settings.max_per_member -
-            kept.filter((e) => e.requested_by === snapshot.me).length,
-    ),
-  );
+  const capacity = Math.max(0, snapshot.settings.max_queue - kept.length);
   async function submit() {
     setSaving(true);
     setError('');

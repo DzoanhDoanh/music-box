@@ -1,5 +1,13 @@
 # Database
 
+## Bỏ giới hạn số bài theo người và thời lượng
+
+Migration `202611300002_retire_song_limits.sql` bỏ kiểm tra `max_per_member` và `max_duration` trong thêm bài đơn, đưa playlist vào hàng chờ và khôi phục bài sau hình phạt Bầu Cua. Cài đặt và gợi ý cũng bỏ hai giới hạn này. Tổng hàng chờ, số thành viên, quyền yêu cầu/duyệt bài, chống trùng và kiểm tra video khả dụng vẫn giữ nguyên.
+
+Hai cột cũ giữ lại để tương thích snapshot và tab cũ; RPC không đọc chúng để giới hạn và không cập nhật chúng khi lưu cài đặt. API tiếp nhận payload cũ để giữ nguyên receipt khi thử lại. Cả phòng cũ lẫn mới đều áp dụng hành vi mới sau migration; không sửa hoặc xóa dữ liệu hàng chờ/playback. Khi public: sao lưu rồi áp dụng migration này trước khi chuyển ứng dụng; chỉ đổi ứng dụng sau khi migration thành công. Các tab đang mở cần tải lại để bỏ bộ lọc cũ trong hộp nghe playlist.
+
+Kiểm chứng cục bộ: 78 kiểm thử unit/API, 10 nhóm PostgreSQL playlist, 30 nhóm PostgreSQL Bầu Cua và 8 ca trình duyệt PC/mobile đều đạt. Typecheck, lint và build tách biệt cũng đạt; kiểm tra gồm video dài 5 giờ, hơn 30 bài của cùng thành viên, tương thích lệnh cũ và giữ nguyên giới hạn tổng hàng chờ.
+
 Migration `202611160001_lucky_wheel.sql` thêm `queue_entries.priority` mặc định 0,
 `private.wheel_spins` và RPC service-only `wheel_snapshot`/`wheel_spin`. Giao dịch khóa cùng
 room, receipts chống lặp và chọn ngẫu nhiên mật mã; reward sửa priority của bài QUEUED,

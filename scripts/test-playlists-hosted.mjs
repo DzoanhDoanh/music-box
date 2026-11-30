@@ -168,11 +168,8 @@ try {
   );
   pass('Personal privacy, shared permissions, full reorder and private Realtime delivery');
   const songs = (await api(owner.session, `${path}/playlist-preview`, { video_ids: ids })).items;
-  const snapshot = await api(owner.session, `${path}/snapshot`);
-  const playable = songs
-    .filter((s) => s.duration <= snapshot.settings.max_duration)
-    .map((s) => s.youtube_video_id);
-  assert.ok(playable.length > 0, 'Need a video within room duration');
+  const playable = songs.map((s) => s.youtube_video_id);
+  assert.ok(playable.length > 0, 'Need an available video');
   const body = { video_ids: playable, mode: 'append' },
     key = randomUUID();
   const first = await api(owner.session, `${path}/playlist-queue`, body, 200, key);

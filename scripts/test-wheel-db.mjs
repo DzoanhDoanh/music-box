@@ -42,7 +42,6 @@ export async function testWheel({ sql, owner, users, check }) {
         ...initial.settings,
         queue_mode: mode,
         reorder_approval: approval,
-        max_per_member: 30,
       },
     });
     for (let i = 0; i < 6; i++)

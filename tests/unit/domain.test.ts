@@ -96,6 +96,27 @@ describe('contracts', () => {
     expect(settingsSchema.safeParse({ ...defaultSettings, capacity: 100000 }).success).toBe(false);
     expect(settingsSchema.safeParse(defaultSettings).success).toBe(true);
   });
+  it('omits retired limits from current settings but preserves legacy command receipts', () => {
+    const command = {
+      action: 'settings',
+      settings: defaultSettings,
+      name: 'Room',
+      description: '',
+    };
+    expect(commandSchema.parse(command)).toEqual(command);
+    const legacy = {
+      ...command,
+      settings: { ...defaultSettings, max_per_member: 1, max_duration: 30 },
+    };
+    expect(commandSchema.parse(legacy)).toEqual(legacy);
+    expect(settingsSchema.strip().parse(legacy.settings)).toEqual(defaultSettings);
+    expect(
+      commandSchema.safeParse({
+        ...command,
+        settings: { ...defaultSettings, unknown_permission: true },
+      }).success,
+    ).toBe(false);
+  });
   it('normalizes join codes', () =>
     expect(joinSchema.parse({ code: ' abc123 ', name: 'Tên tôi' }).code).toBe('ABC123'));
   it('uses safe Vietnamese error fallback', () => {

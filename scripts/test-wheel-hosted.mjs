@@ -129,7 +129,6 @@ try {
       queue_mode: 'MANUAL',
       reorder_approval: true,
       allow_duplicates: true,
-      max_per_member: 8,
     },
   });
   const songs = checked(
@@ -138,7 +137,6 @@ try {
       .select('youtube_video_id')
       .gt('verified_at', new Date(Date.now() - 20 * 3600000).toISOString())
       .gt('duration', 1)
-      .lt('duration', initial.settings.max_duration)
       .limit(2),
     'read verified music',
   );
