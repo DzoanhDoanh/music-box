@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Download, Link2, Music2, Youtube } from 'lucide-react';
+import { Check, Download, ExternalLink, Link2, ListMusic, Music2, Youtube } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Song } from '../../shared/contracts';
 import { parsePlaylistUrl, type ImportPage, type PlaylistWorkspace } from '../../shared/playlists';
@@ -39,6 +39,7 @@ export default function PlaylistImport({
     source = useRef('');
   const client = useQueryClient();
   const saveLibrary = useLibraryMutation();
+  const parsedUrl = parsePlaylistUrl(url);
   const query = useQuery({
     queryKey: ['playlists', roomId],
     queryFn: () => api<PlaylistWorkspace>(`/library/workspace?room=${roomId}`),
@@ -48,7 +49,7 @@ export default function PlaylistImport({
     if (!parsed || parsed.unsupported) {
       setError(
         parsed?.unsupported
-          ? 'Hãy dùng playlist thông thường. Mix/Radio và Xem sau chưa được hỗ trợ.'
+          ? 'Xem sau và danh sách thích riêng của tài khoản chưa được hỗ trợ.'
           : 'Liên kết cần có mã playlist (list=…).',
       );
       return;
@@ -152,7 +153,7 @@ export default function PlaylistImport({
       }}
       className="collection-modal"
       title="Mang playlist YouTube về đây"
-      description="Giữ thứ tự bạn yêu thích. Xem trước và chọn bài trước khi lưu."
+      description="Dán playlist hoặc Mix. Xem trước và chọn những bài bạn muốn giữ lại."
     >
       <div className="collection-import-banner">
         <Youtube size={32} />
@@ -179,7 +180,9 @@ export default function PlaylistImport({
             setUrl(e.target.value);
             setMeta(null);
             setItems([]);
+            setSelected(new Set());
             setNext(undefined);
+            setError('');
           }}
           placeholder="https://www.youtube.com/playlist?list=…"
         />
@@ -187,26 +190,55 @@ export default function PlaylistImport({
           Xem trước
         </Button>
       </form>
+      {parsedUrl?.mix && (
+        <div className="collection-mix-notice">
+          <ListMusic size={21} aria-hidden />
+          <div>
+            <strong>Lưu Mix thành playlist</strong>
+            <p>
+              Lấy các bài YouTube trả về tại thời điểm đọc, tối đa 50 bài. Danh sách có thể khác Mix
+              trên tài khoản của bạn; playlist đã lưu sẽ không tự thay đổi theo YouTube.
+            </p>
+            {meta?.source_kind === 'mix' && meta.snapshot_at && (
+              <small>
+                Đã đọc {meta.total} mục lúc{' '}
+                {new Date(meta.snapshot_at).toLocaleTimeString('vi-VN', {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}
+              </small>
+            )}
+          </div>
+        </div>
+      )}
       {busy && (
         <div className="collection-progress" role="status">
-          <progress max={Math.min(meta?.total || 500, 500)} value={loaded} />
+          <progress max={Math.min(meta?.total || 500, 500)} value={meta ? loaded : undefined} />
           <span>
-            Đã đọc {loaded}
-            {meta ? ` / ${meta.total}` : ''} bài
+            {parsedUrl?.mix && !meta
+              ? 'Đang đọc Mix và kiểm tra các bài có thể phát…'
+              : `Đã đọc ${loaded}${meta ? ` / ${meta.total}` : ''} bài`}
           </span>
-          <Button
-            variant="ghost"
-            onClick={() => {
-              cancel.current = true;
-            }}
-          >
-            Dừng tải thêm
-          </Button>
+          {!parsedUrl?.mix && (
+            <Button
+              variant="ghost"
+              onClick={() => {
+                cancel.current = true;
+              }}
+            >
+              Dừng tải thêm
+            </Button>
+          )}
         </div>
       )}
       {error && (
         <p className="collection-notice" role="alert">
           {error}
+          {parsedUrl?.mix && (
+            <a href={parsedUrl.url} target="_blank" rel="noopener noreferrer">
+              Mở Mix trên YouTube <ExternalLink size={13} aria-hidden />
+            </a>
+          )}
           {meta && next && !busy && loaded < 500 && (
             <Button onClick={() => void load(true)}>Tải tiếp phần còn lại</Button>
           )}
@@ -323,8 +355,8 @@ export default function PlaylistImport({
         <div className="collection-import-hint">
           <Check size={18} />
           <p>
-            Hỗ trợ playlist công khai và playlist chia sẻ bằng link. Video riêng tư, đã xóa hoặc bị
-            chặn phát sẽ được báo riêng.
+            Hỗ trợ playlist chia sẻ bằng link và Mix công khai. Video riêng tư, đã xóa hoặc bị chặn
+            phát sẽ được báo riêng. Bạn xem trước rồi mới lưu; nhạc trong phòng vẫn tiếp tục.
           </p>
         </div>
       )}

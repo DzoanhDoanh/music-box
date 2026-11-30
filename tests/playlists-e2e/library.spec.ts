@@ -244,6 +244,100 @@ test('keyboard reorder retains all tracks', async ({ page }) => {
   await expect(page.locator('.collection-track')).toHaveCount(30);
 });
 
+test('Mix preview saves exactly the selected snapshot in order without changing playback', async ({
+  page,
+}, info) => {
+  const { commands, batches, songs } = await fixture(page);
+  const source = 'https://www.youtube.com/watch?v=QN1UbY3S_SM&list=RDQN1UbY3S_SM';
+  const requests: Record<string, unknown>[] = [];
+  await page.route('**/api/v1/library/import-preview', async (route) => {
+    requests.push(route.request().postDataJSON());
+    return route.fulfill({
+      json: {
+        playlist_id: 'RDQN1UbY3S_SM',
+        title: 'Mix — Những bài muốn giữ lại',
+        items: [songs[2], songs[0], songs[1]],
+        total: 4,
+        unavailable: 1,
+        source_kind: 'mix',
+        snapshot_at: '2026-11-30T05:00:00Z',
+      },
+    });
+  });
+  await page.getByRole('button', { name: 'Nhập từ YouTube' }).click();
+  await page
+    .getByRole('textbox', { name: 'Link playlist YouTube' })
+    .fill(source + '&start_radio=1');
+  await expect(page.getByText('Lưu Mix thành playlist', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Xem trước', exact: true }).click();
+  await expect(page.getByText('3 bài có thể nhập · 1 bài không khả dụng')).toBeVisible();
+  await expect(page.locator('.collection-pick')).toHaveCount(3);
+  await page.locator('.collection-pick input').nth(1).uncheck();
+  await page.getByRole('textbox', { name: 'Tên playlist', exact: true }).fill('Mix của mình');
+  expect(requests).toEqual([{ url: source }]);
+  expect(await page.getByRole('dialog').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  const a11y = await new AxeBuilder({ page })
+    .include('[role=dialog]')
+    .withTags(['wcag2a', 'wcag2aa'])
+    .analyze();
+  expect(a11y.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual(
+    [],
+  );
+  await page.screenshot({
+    path: `test-results/playlists-${info.project.name}-mix.png`,
+    fullPage: false,
+  });
+  await page.getByRole('button', { name: 'Nhập 2 bài đã chọn' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(commands.find((c) => c.action === 'playlist.save')).toMatchObject({
+    name: 'Mix của mình',
+    source_url: source,
+    video_ids: [songs[2].youtube_video_id, songs[1].youtube_video_id],
+  });
+  expect(batches).toHaveLength(0);
+});
+
+test('failed Mix stays recoverable and does not offer a fabricated one-song playlist', async ({
+  page,
+}) => {
+  const { commands, songs } = await fixture(page);
+  let attempts = 0;
+  await page.route('**/api/v1/library/import-preview', async (route) => {
+    attempts++;
+    if (attempts === 1)
+      return route.fulfill({ status: 502, json: { error: { code: 'YOUTUBE_MIX_UNAVAILABLE' } } });
+    return route.fulfill({
+      json: {
+        playlist_id: 'RDQN1UbY3S_SM',
+        title: 'Mix',
+        items: songs.slice(0, 3),
+        total: 3,
+        unavailable: 0,
+        source_kind: 'mix',
+      },
+    });
+  });
+  await page.getByRole('button', { name: 'Nhập từ YouTube' }).click();
+  await page
+    .getByRole('textbox', { name: 'Link playlist YouTube' })
+    .fill('https://www.youtube.com/playlist?list=RDQN1UbY3S_SM');
+  await page.getByRole('button', { name: 'Xem trước', exact: true }).click();
+  await expect(page.locator('.collection-notice[role=alert]')).toContainText(
+    'YouTube chưa trả về danh sách bài',
+  );
+  await expect(page.getByRole('link', { name: 'Mở Mix trên YouTube' })).toHaveAttribute(
+    'href',
+    'https://www.youtube.com/watch?v=QN1UbY3S_SM&list=RDQN1UbY3S_SM',
+  );
+  await expect(page.locator('.collection-pick')).toHaveCount(0);
+  expect(commands).toHaveLength(0);
+  await page.getByRole('button', { name: 'Xem trước', exact: true }).click();
+  await expect(page.locator('.collection-pick')).toHaveCount(3);
+  await expect(page.locator('.collection-notice[role=alert]')).toHaveCount(0);
+});
+
 test('saving the current song stays usable in the compact playback panel', async ({
   page,
 }, info) => {

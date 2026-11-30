@@ -44,11 +44,17 @@ describe('playlist links and input boundaries', () => {
     'https://youtube.com:8080/?list=PLabc',
     'https://www.youtube.com/watch?v=abcdefghijk',
   ])('rejects unsupported URL %s', (url) => expect(parsePlaylistUrl(url)).toBeNull());
-  it('recognizes dynamic and special playlists instead of silently importing one video', () => {
+  it('recognizes Mix snapshots while keeping private special lists unsupported', () => {
     expect(
       parsePlaylistUrl('https://youtube.com/watch?v=abcdefghijk&list=RDabcdefghijk')?.unsupported,
-    ).toBe(true);
+    ).toBe(false);
+    expect(parsePlaylistUrl('https://youtube.com/playlist?list=RDabcdefghijk')).toMatchObject({
+      mix: true,
+      videoId: 'abcdefghijk',
+      url: 'https://www.youtube.com/watch?v=abcdefghijk&list=RDabcdefghijk',
+    });
     expect(parsePlaylistUrl('https://youtube.com/playlist?list=WL')?.unsupported).toBe(true);
+    expect(parsePlaylistUrl('https://youtube.com/playlist?list=LL')?.unsupported).toBe(true);
   });
   it('rejects duplicate IDs and overlarge payloads at the HTTP contract', () => {
     expect(
@@ -156,6 +162,7 @@ describe('playlist service', () => {
       popularMusic: vi.fn(),
       videos: vi.fn(async (ids: string[]) => ids.map(song)),
       playlist: vi.fn(),
+      mix: vi.fn(),
     };
     return { call, store, youtube, service: new PlaylistService(store, 'actor', youtube) };
   }
@@ -178,6 +185,71 @@ describe('playlist service', () => {
     expect((await x.service.prepare(ids)).items.map((s) => s.youtube_video_id)).toEqual(ids);
     expect(x.youtube.videos.mock.calls.every(([ids]) => ids.length <= 50)).toBe(true);
     expect(x.call.mock.calls.filter(([name]) => name === 'playlist_cache_songs')).toHaveLength(2);
+  });
+  it('reads and caches the Mix snapshot separately for its starting video', async () => {
+    const x = setup();
+    const page = {
+      playlist_id: 'RDabcdefghijk',
+      title: 'Mix',
+      total: 2,
+      items: [song('abcdefghijk'), song('bbbbbbbbbbb')],
+      unavailable: 0,
+      source_kind: 'mix',
+    };
+    x.youtube.mix.mockResolvedValue(page);
+    expect(
+      await x.service.importPage('https://youtube.com/watch?v=bbbbbbbbbbb&list=RDabcdefghijk'),
+    ).toEqual(page);
+    expect(x.youtube.mix).toHaveBeenCalledWith('RDabcdefghijk', 'bbbbbbbbbbb');
+    expect(x.youtube.playlist).not.toHaveBeenCalled();
+    expect(x.call).toHaveBeenCalledWith('playlist_import_cache', {
+      p_actor: 'actor',
+      p_key: 'mix:RDabcdefghijk:bbbbbbbbbbb',
+      p_payload: page,
+    });
+  });
+  it('does not cache a failed Mix or substitute a single starting video', async () => {
+    const x = setup();
+    x.youtube.mix.mockRejectedValue(new Error('YOUTUBE_MIX_UNAVAILABLE'));
+    await expect(
+      x.service.importPage('https://youtube.com/playlist?list=RDabcdefghijk'),
+    ).rejects.toThrow('YOUTUBE_MIX_UNAVAILABLE');
+    expect(x.youtube.video).not.toHaveBeenCalled();
+    expect(x.call).not.toHaveBeenCalledWith(
+      'playlist_import_cache',
+      expect.objectContaining({ p_payload: expect.anything() }),
+    );
+  });
+  it('requires a starting video for non-video Mix IDs and refuses fake continuations', async () => {
+    const x = setup();
+    await expect(
+      x.service.importPage('https://youtube.com/playlist?list=RDMM'),
+    ).rejects.toMatchObject({ code: 'YOUTUBE_MIX_SEED_REQUIRED' });
+    await expect(
+      x.service.importPage('https://youtube.com/playlist?list=RDabcdefghijk', 'next'),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    expect(x.call).not.toHaveBeenCalled();
+  });
+  it('saves Mix tracks as an ordinary playlist with its canonical source link', async () => {
+    const x = setup();
+    await x.service.execute(
+      {
+        action: 'playlist.save',
+        name: 'My Mix',
+        video_ids: ['abcdefghijk', 'bbbbbbbbbbb'],
+        source_url: 'https://youtube.com/watch?v=abcdefghijk&list=RDabcdefghijk&start_radio=1',
+      },
+      'receipt',
+    );
+    expect(x.call).toHaveBeenCalledWith(
+      'library_command',
+      expect.objectContaining({
+        p_command: expect.objectContaining({
+          source_url: 'https://www.youtube.com/watch?v=abcdefghijk&list=RDabcdefghijk',
+          video_ids: ['abcdefghijk', 'bbbbbbbbbbb'],
+        }),
+      }),
+    );
   });
   it('does not fetch YouTube for an unauthorized room preview', async () => {
     const x = setup();

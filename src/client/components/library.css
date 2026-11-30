@@ -525,6 +525,42 @@
   font-size: 12px;
   color: var(--muted);
 }
+.collection-mix-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  margin-top: 14px;
+  border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--line));
+  background: var(--soft);
+  border-radius: 12px;
+}
+.collection-mix-notice > svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--accent);
+}
+.collection-mix-notice strong {
+  font-size: 13px;
+}
+.collection-mix-notice p {
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.collection-mix-notice small {
+  display: block;
+  color: var(--accent);
+  margin-top: 7px;
+  font-size: 11px;
+}
+.collection-notice > a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 8px;
+}
 .collection-progress progress {
   width: 100%;
   height: 5px;

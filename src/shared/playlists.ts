@@ -71,6 +71,8 @@ export interface ImportPage {
   items: Song[];
   unavailable: number;
   next_page_token?: string;
+  source_kind?: 'playlist' | 'mix';
+  snapshot_at?: string;
 }
 export interface QueueBatchResult {
   added: number;
@@ -80,7 +82,7 @@ export interface QueueBatchResult {
 /** Parse only supported YouTube hosts. Never fetch a caller-supplied URL. */
 export function parsePlaylistUrl(
   input: string,
-): { id: string; url: string; unsupported: boolean } | null {
+): { id: string; url: string; unsupported: boolean; mix: boolean; videoId?: string } | null {
   try {
     const url = new URL(input.trim());
     if (
@@ -99,10 +101,24 @@ export function parsePlaylistUrl(
       return null;
     const id = url.searchParams.get('list');
     if (!id || !/^[\w-]{2,150}$/.test(id)) return null;
+    const mix = id.startsWith('RD');
+    const candidate =
+      url.hostname === 'youtu.be' ? url.pathname.slice(1) : url.searchParams.get('v');
+    const seed =
+      candidate && /^[\w-]{11}$/.test(candidate)
+        ? candidate
+        : /^RD[\w-]{11}$/.test(id)
+          ? id.slice(2)
+          : undefined;
     return {
       id,
-      url: `https://www.youtube.com/playlist?list=${encodeURIComponent(id)}`,
-      unsupported: /^(RD|WL$|LL$)/.test(id),
+      url:
+        mix && seed
+          ? `https://www.youtube.com/watch?v=${seed}&list=${encodeURIComponent(id)}`
+          : `https://www.youtube.com/playlist?list=${encodeURIComponent(id)}`,
+      unsupported: /^(WL|LL)$/.test(id),
+      mix,
+      ...(mix && seed ? { videoId: seed } : {}),
     };
   } catch {
     return null;

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { AppError, durationSeconds } from '../shared/domain';
 import type { MusicRegion, Song } from '../shared/contracts';
 import type { ImportPage } from '../shared/playlists';
+import { readMixSnapshot } from './youtube-mix';
 const videoSchema = z.object({
   id: z.string(),
   snippet: z.object({
@@ -29,6 +30,7 @@ export interface YouTubePort {
   popularMusic(region?: MusicRegion): Promise<Song[]>;
   videos?(ids: string[]): Promise<Song[]>;
   playlist?(id: string, pageToken?: string): Promise<ImportPage>;
+  mix?(id: string, seed: string): Promise<ImportPage>;
 }
 export class YouTubeService implements YouTubePort {
   constructor(
@@ -185,6 +187,19 @@ export class YouTubeService implements YouTubePort {
       items: ids.map((id) => songs.get(id)).filter((s): s is Song => Boolean(s)),
       unavailable: ids.filter((id) => !songs.has(id)).length,
       next_page_token: entries.nextPageToken,
+    };
+  }
+  async mix(id: string, seed: string): Promise<ImportPage> {
+    const snapshot = await readMixSnapshot(id, seed, this.request);
+    const songs = new Map((await this.videos(snapshot.ids)).map((s) => [s.youtube_video_id, s]));
+    return {
+      playlist_id: id,
+      title: snapshot.title,
+      total: snapshot.ids.length + snapshot.unavailable,
+      items: snapshot.ids.map((id) => songs.get(id)).filter((s): s is Song => Boolean(s)),
+      unavailable: snapshot.unavailable + snapshot.ids.filter((id) => !songs.has(id)).length,
+      source_kind: 'mix',
+      snapshot_at: snapshot.snapshot_at,
     };
   }
   async popularMusic(region: MusicRegion = 'VN'): Promise<Song[]> {

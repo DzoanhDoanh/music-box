@@ -51,13 +51,20 @@ export class PlaylistService {
     const parsed = parsePlaylistUrl(url);
     if (!parsed) throw new AppError('PLAYLIST_LINK_INVALID');
     if (parsed.unsupported) throw new AppError('PLAYLIST_UNSUPPORTED');
-    const cacheKey = `${parsed.id}:${pageToken ?? ''}`;
+    if (parsed.mix && !parsed.videoId) throw new AppError('YOUTUBE_MIX_SEED_REQUIRED');
+    if (parsed.mix && pageToken) throw new AppError('INVALID_INPUT');
+    const cacheKey = parsed.mix
+      ? `mix:${parsed.id}:${parsed.videoId}`
+      : `${parsed.id}:${pageToken ?? ''}`;
     const params = { p_actor: this.actor, p_key: cacheKey };
     const cached = await this.store.call<ImportPage | null>('playlist_import_cache', params);
     if (cached) return cached;
     await this.store.consume(`playlist-import:${this.actor}`, 30);
-    if (!this.youtube?.playlist) throw new AppError('YOUTUBE_UNAVAILABLE', 503);
-    const page = await this.youtube.playlist(parsed.id, pageToken);
+    if (parsed.mix ? !this.youtube?.mix : !this.youtube?.playlist)
+      throw new AppError('YOUTUBE_UNAVAILABLE', 503);
+    const page = parsed.mix
+      ? await this.youtube!.mix!(parsed.id, parsed.videoId!)
+      : await this.youtube!.playlist!(parsed.id, pageToken);
     await this.cacheSongs(page.items);
     await this.store.call('playlist_import_cache', { ...params, p_payload: page });
     return page;

@@ -68,7 +68,11 @@ export function orderQueue(entries: QueueEntry[], mode: Settings['queue_mode']):
 export const errorMessages: Record<string, string> = {
   PLAYLIST_LINK_INVALID: 'Hãy dán liên kết playlist YouTube có chứa list=…',
   PLAYLIST_UNSUPPORTED:
-    'Mix/Radio, Xem sau và danh sách thích tự động chưa được hỗ trợ. Hãy lưu các bài thành playlist YouTube thông thường rồi nhập lại.',
+    'Xem sau và danh sách thích riêng của tài khoản chưa được hỗ trợ. Hãy lưu các bài thành playlist YouTube thông thường rồi nhập lại.',
+  YOUTUBE_MIX_SEED_REQUIRED:
+    'Hãy mở một bài trong Mix trên YouTube rồi sao chép link có cả v=… và list=… để ROOMTUNE đọc danh sách.',
+  YOUTUBE_MIX_UNAVAILABLE:
+    'YouTube chưa trả về danh sách bài của Mix này. Hãy thử lại sau hoặc lưu các bài vào một playlist YouTube thông thường rồi nhập lại.',
   PLAYLIST_INACCESSIBLE:
     'Không đọc được playlist. Hãy kiểm tra liên kết và đặt playlist thành công khai hoặc không công khai có thể chia sẻ bằng link.',
   PLAYLIST_LIMIT:
