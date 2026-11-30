@@ -34,6 +34,14 @@ Kiểm tra dịch vụ thật có chủ đích (tạo rồi dọn phòng/tài kh
 node scripts/test-playlists-hosted.mjs --project-ref zhcnyadfkpszgdmesxvi --base-url https://roomtune.dzoanh.me --browser
 ```
 
-Kiểm thử local: 634 unit/API/React tests, 12 ca desktop/mobile, 9 nhóm PostgreSQL; TypeScript, lint, format và build riêng đều đạt. Kết quả chuyển public được ghi thêm sau khi xác minh URL thật.
+Kiểm thử local: 634 unit/API/React tests, 12 ca desktop/mobile, 9 nhóm PostgreSQL; TypeScript, lint, format và build riêng đều đạt.
+
+## Bản public ngày 30/11/2026
+
+Commit tính năng `d643ddc` đã lên `master` và `codex/voice-lucky-wheel`. Bản ứng dụng mới chạy tại https://roomtune.dzoanh.me; chỉ tiến trình preview được khởi động lại, tunnel được giữ nguyên. Bản ứng dụng cũ và bản sao lưu database nằm ngoài Git để phục vụ khôi phục.
+
+Đã kiểm tra qua HTTPS public: trang chính/join/login, health `configured`, API yêu cầu đăng nhập, toàn bộ assets khớp bản phát hành và các đường dẫn file riêng/debug không được công khai. Bộ kiểm tra playlist với Supabase/YouTube thật đã xác minh nhập playlist, quyền cá nhân/chung, sắp xếp, Realtime, chống gửi trùng, lịch sử sau playback report và giao diện desktop/mobile. Mọi phòng và tài khoản kiểm thử đã được dọn.
+
+Vào **Thư viện của tôi** để dùng playlist mới. Nếu tab cũ đang mở, tải lại trang một lần để nhận giao diện mới; các chunk cũ vẫn được giữ để hạn chế lỗi tải giao diện khi chuyển bản.
 
 Tham khảo API chính thức: [playlistItems.list](https://developers.google.com/youtube/v3/docs/playlistItems/list), [playlists.list](https://developers.google.com/youtube/v3/docs/playlists/list). Mỗi trang đọc tối đa 50 mục, có cache ngắn hạn theo người nhập và kiểm tra metadata video theo lô.
