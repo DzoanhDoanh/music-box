@@ -24,7 +24,7 @@ function SearchFailure({
   search: string;
   retry: () => void;
   focusLink: () => void;
-  suggestions: () => void;
+  suggestions?: () => void;
 }) {
   const code = error instanceof AppError ? error.code : '';
   const limited = code === 'YOUTUBE_QUOTA_EXCEEDED';
@@ -47,7 +47,7 @@ function SearchFailure({
             {remaining > 0 ? `Thử lại sau ${remaining}s` : 'Thử lại'}
           </Button>
         )}
-        <Button onClick={suggestions}>Xem bài gợi ý</Button>
+        {suggestions && <Button onClick={suggestions}>Xem bài gợi ý</Button>}
         <Button onClick={focusLink}>Dán liên kết</Button>
         <a
           className="button button-secondary"
@@ -64,10 +64,19 @@ function SearchFailure({
 export default function SearchPanel({
   snapshot,
   execute,
-}: {
-  snapshot: Snapshot;
-  execute: (c: RoomCommand) => Promise<unknown>;
-}) {
+  playlist,
+}: { snapshot: Snapshot } & (
+  | { execute: (c: RoomCommand) => Promise<unknown>; playlist?: never }
+  | {
+      execute?: never;
+      playlist: {
+        videoIds: string[];
+        disabled: boolean;
+        add: (id: string) => Promise<unknown>;
+        import: (url: string) => void;
+      };
+    }
+)) {
   const [input, setInput] = useState(''),
     [search, setSearch] = useState(''),
     [composing, setComposing] = useState(false),
@@ -117,12 +126,17 @@ export default function SearchPanel({
     setSearch('');
   }
   async function add(id: string) {
-    if (adding.current) return;
+    if (adding.current || playlist?.disabled) return;
+    if (playlist?.videoIds.includes(id)) {
+      toast.info('Bài này đã có trong playlist.');
+      return;
+    }
     adding.current = true;
     setBusy(id);
     const submittedLink = link;
     try {
-      await execute({ action: 'enqueue', video_id: id });
+      if (playlist) await playlist.add(id);
+      else await execute({ action: 'enqueue', video_id: id });
       setLink((current) => (current === submittedLink ? '' : current));
     } catch {
       /* mutation displays error */
@@ -131,15 +145,22 @@ export default function SearchPanel({
       setBusy(null);
     }
   }
+  function importPlaylist() {
+    if (playlist) {
+      if (!adding.current && !playlist.disabled) playlist.import(link);
+    } else setImporting(true);
+  }
   return (
     <section className="search-panel">
-      <div className="section-heading">
-        <div>
-          <h2>Chọn một bài bạn thích</h2>
-          <p>Tìm trên YouTube hoặc dán một liên kết.</p>
+      {!playlist && (
+        <div className="section-heading">
+          <div>
+            <h2>Chọn một bài bạn thích</h2>
+            <p>Tìm trên YouTube hoặc dán một liên kết.</p>
+          </div>
+          <span className="youtube-label">YouTube</span>
         </div>
-        <span className="youtube-label">YouTube</span>
-      </div>
+      )}
       <form
         className="search-field"
         onSubmit={(event) => {
@@ -219,7 +240,7 @@ export default function SearchPanel({
         onSubmit={(e) => {
           e.preventDefault();
           if (parsePlaylistUrl(link)) {
-            setImporting(true);
+            importPlaylist();
             return;
           }
           const id = parseYouTubeUrl(link);
@@ -244,7 +265,7 @@ export default function SearchPanel({
           type="submit"
           loading={Boolean(busy) && parseYouTubeUrl(link) === busy}
           loadingLabel="Đang thêm…"
-          disabled={Boolean(busy)}
+          disabled={Boolean(busy) || playlist?.disabled}
           variant="primary"
         >
           <Plus size={17} /> Thêm bài
@@ -253,9 +274,16 @@ export default function SearchPanel({
       {parsePlaylistUrl(link) && (
         <div className="collection-notice">
           Liên kết có chứa playlist.{' '}
-          <Button onClick={() => setImporting(true)}>Nhập cả playlist</Button>
+          <Button disabled={Boolean(busy) || playlist?.disabled} onClick={importPlaylist}>
+            Nhập cả playlist
+          </Button>
           {parseYouTubeUrl(link) && (
-            <Button onClick={() => void add(parseYouTubeUrl(link)!)}>Chỉ thêm bài này</Button>
+            <Button
+              disabled={Boolean(busy) || playlist?.disabled}
+              onClick={() => void add(parseYouTubeUrl(link)!)}
+            >
+              Chỉ thêm bài này
+            </Button>
           )}
         </div>
       )}
@@ -268,16 +296,22 @@ export default function SearchPanel({
         />
       )}
       {input.trim().length < 2 ? (
-        <Recommendations
-          key={`${snapshot.room.id}:${snapshot.me}`}
-          snapshot={snapshot}
-          busy={busy}
-          add={add}
-          search={(value) => {
-            setInput(value);
-            submitSearch(value);
-          }}
-        />
+        playlist ? (
+          <Empty title="Bắt đầu bằng bài bạn thích">
+            Gõ tên bài hát hoặc nghệ sĩ, hoặc dán liên kết YouTube để thêm vào playlist.
+          </Empty>
+        ) : (
+          <Recommendations
+            key={`${snapshot.room.id}:${snapshot.me}`}
+            snapshot={snapshot}
+            busy={busy}
+            add={add}
+            search={(value) => {
+              setInput(value);
+              submitSearch(value);
+            }}
+          />
+        )
       ) : composing || normalizedInput !== search || query.isFetching ? (
         <Loading>Đang tìm bài hát…</Loading>
       ) : query.isPending ? (
@@ -289,12 +323,14 @@ export default function SearchPanel({
           search={search}
           retry={() => void query.refetch()}
           focusLink={() => linkInput.current?.focus()}
-          suggestions={clearSearch}
+          suggestions={playlist ? undefined : clearSearch}
         />
       ) : query.data?.items.length ? (
         <div className="song-results">
           {query.data.items.map((song) => {
-            const exists = snapshot.queue.some((e) => e.youtube_video_id === song.youtube_video_id);
+            const exists = playlist
+              ? playlist.videoIds.includes(song.youtube_video_id)
+              : snapshot.queue.some((e) => e.youtube_video_id === song.youtube_video_id);
             return (
               <article className="song-row" key={song.youtube_video_id}>
                 <img src={song.thumbnail} alt="" loading="lazy" />
@@ -311,19 +347,33 @@ export default function SearchPanel({
                   </span>
                 </div>
                 <Button
-                  size="icon"
-                  aria-label={exists ? 'Đã có trong hàng chờ' : `Thêm ${song.title}`}
+                  size={playlist ? 'default' : 'icon'}
+                  aria-label={
+                    playlist
+                      ? `${exists ? 'Đã có' : 'Thêm'} ${song.title} ${exists ? 'trong' : 'vào'} playlist`
+                      : exists
+                        ? 'Đã có trong hàng chờ'
+                        : `Thêm ${song.title}`
+                  }
                   loading={busy === song.youtube_video_id}
-                  disabled={Boolean(busy) || (exists && !snapshot.settings.allow_duplicates)}
+                  loadingLabel="Đang thêm…"
+                  disabled={
+                    Boolean(busy) ||
+                    playlist?.disabled ||
+                    (exists && (!!playlist || !snapshot.settings.allow_duplicates))
+                  }
                   onClick={() => void add(song.youtube_video_id)}
                 >
                   {exists ? <Check size={18} /> : <Plus size={18} />}
+                  {playlist && (exists ? 'Đã có' : 'Thêm')}
                 </Button>
-                <SaveToPlaylist
-                  roomId={snapshot.room.id}
-                  manager={snapshot.role !== 'member'}
-                  ids={[song.youtube_video_id]}
-                />
+                {!playlist && (
+                  <SaveToPlaylist
+                    roomId={snapshot.room.id}
+                    manager={snapshot.role !== 'member'}
+                    ids={[song.youtube_video_id]}
+                  />
+                )}
               </article>
             );
           })}

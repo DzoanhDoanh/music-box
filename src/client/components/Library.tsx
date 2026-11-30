@@ -25,6 +25,7 @@ import { useLibraryMutation } from '../lib/useLibraryMutation';
 import { AsyncButton, Button, Confirm, Empty, ErrorState, Loading, Modal } from './ui';
 import SaveToPlaylist from './SaveToPlaylist';
 import PlaylistImport from './PlaylistImport';
+import PlaylistAddSongs from './PlaylistAddSongs';
 import PlaylistQueue from './PlaylistQueue';
 import LibraryProfile from './LibraryProfile';
 import QueueDragHandle from './QueueDragHandle';
@@ -80,7 +81,8 @@ export default function Library({
     [filter, setFilter] = useState('');
   const [editor, setEditor] = useState<{ id?: string; name: string; shared: boolean } | null>(null),
     [busy, setBusy] = useState(false),
-    [importing, setImporting] = useState(false);
+    [importing, setImporting] = useState(false),
+    [addingSongs, setAddingSongs] = useState<string | null>(null);
   const [listening, setListening] = useState<Song[] | null>(null),
     [drag, setDrag] = useState<{ source: string; target: string } | null>(null);
   const playlists = workspace.data?.playlists ?? [],
@@ -230,8 +232,13 @@ export default function Library({
                     {current?.collaborative && <span>Cùng đóng góp</span>}
                   </div>
                   <div className="collection-actions">
+                    {current?.can_edit && (
+                      <Button variant="primary" onClick={() => setAddingSongs(current.id)}>
+                        <Plus size={17} /> Thêm bài
+                      </Button>
+                    )}
                     <Button
-                      variant="primary"
+                      variant={current?.can_edit ? 'secondary' : 'primary'}
                       disabled={!songs.length}
                       onClick={() => setListening(songs)}
                     >
@@ -410,10 +417,25 @@ export default function Library({
                 })}
               </div>
               {!shown.length && (
-                <Empty title={filter ? 'Chưa tìm thấy bài phù hợp' : 'Một bộ nhạc đang chờ bạn'}>
-                  {tab === 'recent'
-                    ? 'Bài thực sự được phát sẽ tự xuất hiện ở đây.'
-                    : 'Thêm từ tìm kiếm, hàng chờ hoặc nhập playlist YouTube.'}
+                <Empty
+                  title={filter ? 'Chưa tìm thấy bài phù hợp' : 'Một bộ nhạc đang chờ bạn'}
+                  action={
+                    current?.can_edit && !filter ? (
+                      <Button variant="primary" onClick={() => setAddingSongs(current.id)}>
+                        <Plus size={18} /> Thêm bài đầu tiên
+                      </Button>
+                    ) : undefined
+                  }
+                >
+                  {filter
+                    ? 'Thử tên bài hát hoặc nghệ sĩ khác.'
+                    : current?.can_edit
+                      ? 'Tìm bài hát hoặc dán liên kết YouTube để bắt đầu bộ nhạc của bạn.'
+                      : current
+                        ? 'Người quản lý playlist sẽ thêm bài tại đây.'
+                        : tab === 'recent'
+                          ? 'Bài thực sự được phát sẽ tự xuất hiện ở đây.'
+                          : 'Thêm từ tìm kiếm, hàng chờ hoặc nhập playlist YouTube.'}
                 </Empty>
               )}
             </>
@@ -532,6 +554,7 @@ export default function Library({
               if (result.id) {
                 setDetail(result.id);
                 setTab(editor.shared ? 'room' : 'personal');
+                setFilter('');
               }
             } catch {
               /* toast already shown */
@@ -572,6 +595,14 @@ export default function Library({
       </Modal>
       {importing && (
         <PlaylistImport roomId={roomId} manager={manager} onClose={() => setImporting(false)} />
+      )}
+      {current && addingSongs === current.id && (
+        <PlaylistAddSongs
+          key={current.id}
+          playlist={current}
+          snapshot={snapshot}
+          onClose={() => setAddingSongs(null)}
+        />
       )}
       {listening && (
         <PlaylistQueue

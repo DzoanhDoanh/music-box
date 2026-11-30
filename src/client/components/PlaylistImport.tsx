@@ -14,16 +14,18 @@ export default function PlaylistImport({
   roomId,
   manager = false,
   initialUrl = '',
+  initialPlaylistId = '',
   onClose,
 }: {
   roomId: string;
   manager?: boolean;
   initialUrl?: string;
+  initialPlaylistId?: string;
   onClose: () => void;
 }) {
   const [url, setUrl] = useState(initialUrl),
     [name, setName] = useState(''),
-    [target, setTarget] = useState(''),
+    [target, setTarget] = useState(initialPlaylistId),
     [shared, setShared] = useState(false);
   const [items, setItems] = useState<Song[]>([]),
     [selected, setSelected] = useState<Set<string>>(new Set()),

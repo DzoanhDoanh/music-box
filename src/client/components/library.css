@@ -441,6 +441,114 @@
 .collection-modal {
   max-width: 720px !important;
 }
+.collection-add-modal {
+  display: flex;
+  flex-direction: column;
+  height: min(840px, 90dvh);
+  max-height: 90dvh;
+  overflow: hidden;
+}
+.collection-add-modal > :not(.search-panel) {
+  flex-shrink: 0;
+}
+.collection-add-modal .search-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+.collection-add-modal .search-panel > :not(.song-results, .empty, .loading, .search-feedback) {
+  flex-shrink: 0;
+}
+.collection-add-destination {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  margin-bottom: 18px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.collection-add-destination > svg {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+.collection-add-destination > div {
+  flex: 1;
+  min-width: 0;
+}
+.collection-add-destination strong {
+  display: block;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.collection-add-destination span {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+  margin-top: 5px;
+}
+.collection-add-modal .search-field,
+.collection-add-modal .link-form {
+  flex-direction: row;
+}
+.collection-add-modal .link-form {
+  margin-bottom: 16px;
+}
+.collection-add-modal .link-form input {
+  min-width: 0;
+}
+.collection-add-modal .song-results {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.collection-add-modal .song-row {
+  padding: 12px 2px;
+}
+.collection-add-modal .song-row > img {
+  width: 64px;
+  height: 48px;
+}
+.collection-add-modal .song-info > a {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  white-space: normal;
+}
+.collection-add-modal .song-row > .button {
+  flex-shrink: 0;
+  padding-inline: 12px;
+  min-width: 84px;
+}
+.collection-add-modal .empty,
+.collection-add-modal .loading,
+.collection-add-modal .search-feedback {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 26px 12px;
+}
+.collection-add-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  margin-top: 16px;
+}
+.collection-add-footer > span {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.7;
+}
+.collection-add-footer > .button {
+  flex-shrink: 0;
+}
 .collection-form {
   display: grid;
   gap: 16px;
@@ -857,6 +965,54 @@
   .collection-modal {
     padding: 23px 16px !important;
   }
+  .collection-add-destination {
+    gap: 8px;
+    padding: 12px;
+  }
+  .collection-add-destination > svg {
+    display: none;
+  }
+  .collection-add-destination > .button {
+    flex-shrink: 0;
+    font-size: 11px;
+    padding-inline: 8px;
+  }
+  .collection-add-destination > .button > svg {
+    display: none;
+  }
+  .collection-add-modal > p {
+    margin-block: 8px 14px;
+  }
+  .collection-add-modal .link-form {
+    flex-wrap: nowrap;
+  }
+  .collection-add-modal .link-form > .button {
+    width: auto;
+    flex-shrink: 0;
+    padding-inline: 10px;
+  }
+  .collection-add-modal .link-form > .button > svg {
+    display: none;
+  }
+  .collection-add-modal .search-field {
+    gap: 4px;
+    padding-inline: 7px;
+  }
+  .collection-add-modal .search-field > svg {
+    display: none;
+  }
+  .collection-add-modal .search-field > .button:not(.button-icon) {
+    padding-inline: 10px;
+  }
+  .collection-add-modal .song-row > img {
+    width: 44px;
+    height: 44px;
+  }
+  .collection-add-modal .song-row > .button {
+    min-width: 76px;
+    padding-inline: 8px;
+    font-size: 11px;
+  }
   .collection-import-banner {
     padding: 12px 8px;
     margin: 14px 0;
@@ -884,6 +1040,19 @@
   }
   .collection-play-modes strong {
     font-size: 12px;
+  }
+}
+@media (max-height: 600px) {
+  .collection-add-modal {
+    height: auto;
+    overflow: auto;
+  }
+  .collection-add-modal .search-panel {
+    flex: none;
+  }
+  .collection-add-modal .song-results {
+    flex: none;
+    max-height: 220px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

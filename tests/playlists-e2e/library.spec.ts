@@ -66,7 +66,9 @@ async function fixture(page: Page) {
     version: 1,
   };
   const commands: Record<string, unknown>[] = [],
-    batches: Record<string, unknown>[] = [];
+    batches: Record<string, unknown>[] = [],
+    roomCommands: Record<string, unknown>[] = [],
+    searches: string[] = [];
   await page.addInitScript((uid) => {
     localStorage.setItem(
       'sb-roomtune-fixture-auth-token',
@@ -100,6 +102,14 @@ async function fixture(page: Page) {
   await page.route('**/api/v1/**', async (route) => {
     const path = new URL(route.request().url()).pathname,
       body = route.request().method() === 'POST' ? route.request().postDataJSON() : null;
+    if (path.endsWith('/youtube/search')) {
+      searches.push(new URL(route.request().url()).searchParams.get('q') ?? '');
+      return route.fulfill({ json: { items: songs.slice(0, 12) } });
+    }
+    if (path.endsWith('/commands')) {
+      roomCommands.push(body);
+      return route.fulfill({ json: state });
+    }
     if (path.endsWith('/workspace'))
       return route.fulfill({
         json: {
@@ -142,15 +152,38 @@ async function fixture(page: Page) {
         p.revision++;
       }
       if (body.action === 'playlist.rename' && p) p.name = body.name;
-      if (body.action === 'playlist.save')
-        playlists.push({
-          ...playlists[0],
+      if (body.action === 'playlist.create' || (body.action === 'playlist.save' && !body.id)) {
+        const created: SavedPlaylist = {
           id: crypto.randomUUID(),
           name: body.name ?? 'Đã nhập',
-          items: songs
-            .filter((s) => body.video_ids.includes(s.youtube_video_id))
-            .map((song) => ({ id: crypto.randomUUID(), song })),
-        });
+          user_id: uid,
+          room_id: body.room_id ?? null,
+          can_manage: true,
+          can_edit: true,
+          collaborative: false,
+          revision: 1,
+          source_url: body.source_url ?? null,
+          updated_at: new Date().toISOString(),
+          items: (body.video_ids ?? []).map((id: string) => ({
+            id: crypto.randomUUID(),
+            song: songs.find((s) => s.youtube_video_id === id)!,
+          })),
+        };
+        playlists.push(created);
+        return route.fulfill({ json: { id: created.id, added: created.items.length } });
+      }
+      if (body.action === 'playlist.save' && body.id) {
+        if (!p?.can_edit)
+          return route.fulfill({ status: 403, json: { error: { code: 'FORBIDDEN' } } });
+        const fresh = (body.video_ids as string[])
+          .filter((id) => !p.items.some((item) => item.song.youtube_video_id === id))
+          .map((id) => songs.find((song) => song.youtube_video_id === id)!);
+        if (p.items.length + fresh.length > 500)
+          return route.fulfill({ status: 409, json: { error: { code: 'PLAYLIST_FULL' } } });
+        p.items.push(...fresh.map((song) => ({ id: crypto.randomUUID(), song })));
+        p.revision++;
+        return route.fulfill({ json: { id: p.id, added: fresh.length } });
+      }
       return route.fulfill({ json: { added: body.video_ids?.length ?? 0 } });
     }
     if (path.endsWith('/snapshot')) return route.fulfill({ json: state });
@@ -168,7 +201,7 @@ async function fixture(page: Page) {
   await page.goto(`/room/${rid}`);
   await chooseRoomTab(page, 'Thư viện của tôi');
   await expect(page.getByRole('heading', { name: 'Giai điệu muốn giữ lại.' })).toBeVisible();
-  return { commands, batches, songs, state };
+  return { commands, batches, roomCommands, searches, playlists, songs, state };
 }
 test('library desktop/mobile layout, recent replay and batch over 20', async ({ page }, info) => {
   const { batches } = await fixture(page);
@@ -435,4 +468,208 @@ test('a manual save retry reuses its receipt and does not create a second playli
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect(keys).toHaveLength(2);
   expect(keys[0]).toBe(keys[1]);
+});
+
+test('new manual playlist has a direct song picker, debounced search and link add', async ({
+  page,
+}, info) => {
+  const { commands, batches, roomCommands, searches, playlists, songs } = await fixture(page);
+  await page.getByRole('button', { name: 'Tạo playlist', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Tên playlist', exact: true }).fill('Nhạc cuối tuần');
+  await page.getByRole('button', { name: 'Lưu playlist', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Nhạc cuối tuần', exact: true })).toBeVisible();
+  await page.screenshot({
+    path: `test-results/playlists-${info.project.name}-empty-add.png`,
+    fullPage: true,
+  });
+  await page.getByRole('button', { name: 'Thêm bài đầu tiên', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Thêm bài vào playlist', exact: true });
+  const search = dialog.getByRole('textbox', { name: 'Tìm bài hát trên YouTube' });
+  await search.pressSequentially('bình yên', { delay: 45 });
+  await expect(dialog.locator('.song-row')).toHaveCount(12);
+  expect(searches).toEqual(['bình yên']);
+  let finishSave!: () => void;
+  const saving = new Promise<void>((resolve) => {
+    finishSave = resolve;
+  });
+  await page.route('**/api/v1/library', async (route) => {
+    if (route.request().postDataJSON()?.action === 'playlist.save') {
+      await saving;
+    }
+    return route.fallback();
+  });
+  const row = dialog.locator('.song-row').first();
+  await row.getByRole('button').click();
+  await expect(row.getByRole('button')).toHaveAttribute('aria-busy', 'true');
+  await expect(dialog.getByRole('button', { name: 'Xong', exact: true })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeVisible();
+  finishSave();
+  await expect(row.getByRole('button')).toHaveText('Đã có');
+  await expect(row.getByRole('button')).toBeDisabled();
+  const link = dialog.getByRole('textbox', { name: 'Liên kết YouTube', exact: true });
+  await link.fill(`https://youtu.be/${songs[1].youtube_video_id}`);
+  await dialog.getByRole('button', { name: 'Thêm bài', exact: true }).click();
+  await expect(dialog.locator('.song-row').nth(1).getByRole('button')).toHaveText('Đã có');
+  await expect(link).toHaveValue('');
+  await link.fill(`https://youtu.be/${songs[1].youtube_video_id}`);
+  await dialog.getByRole('button', { name: 'Thêm bài', exact: true }).click();
+  await expect(page.getByText('Bài này đã có trong playlist.', { exact: true })).toBeVisible();
+  expect(commands.filter((c) => c.action === 'playlist.save')).toHaveLength(2);
+  const created = playlists.find((p) => p.name === 'Nhạc cuối tuần')!;
+  expect(commands.filter((c) => c.action === 'playlist.save').map((c) => c.id)).toEqual([
+    created.id,
+    created.id,
+  ]);
+  await expect(dialog.locator('.collection-add-destination')).toContainText('2 bài');
+  await expect(
+    dialog.getByRole('heading', { name: 'Thêm bài vào playlist', exact: true }),
+  ).toBeInViewport();
+  await expect(dialog.getByRole('button', { name: 'Đóng', exact: true })).toBeInViewport();
+  await expect(dialog.getByRole('button', { name: 'Xong', exact: true })).toBeInViewport();
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  const a11y = await new AxeBuilder({ page })
+    .include('[role=dialog]')
+    .withTags(['wcag2a', 'wcag2aa'])
+    .analyze();
+  expect(a11y.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual(
+    [],
+  );
+  await page.screenshot({ path: `test-results/playlists-${info.project.name}-add-songs.png` });
+  await dialog.getByRole('button', { name: 'Xong', exact: true }).click();
+  await expect(page.locator('.collection-track')).toHaveCount(2);
+  await expect(page.getByRole('button', { name: 'Thêm bài', exact: true })).toBeVisible();
+  await page.reload();
+  await chooseRoomTab(page, 'Thư viện của tôi');
+  await page.getByRole('button', { name: /Nhạc cuối tuần/ }).click();
+  await expect(page.locator('.collection-track')).toHaveCount(2);
+  expect(batches).toEqual([]);
+  expect(roomCommands).toEqual([]);
+});
+
+test('existing playlist picker preselects the same destination for a YouTube import', async ({
+  page,
+}) => {
+  const { commands, playlists, batches, roomCommands, songs } = await fixture(page);
+  const target = playlists[1];
+  await page.getByRole('button', { name: /Một chút bình yên/ }).click();
+  await page.getByRole('button', { name: 'Thêm bài', exact: true }).click();
+  const picker = page.getByRole('dialog', { name: 'Thêm bài vào playlist', exact: true });
+  await picker
+    .getByRole('textbox', { name: 'Liên kết YouTube', exact: true })
+    .fill(`https://youtube.com/watch?v=${songs[8].youtube_video_id}&list=PLdemo`);
+  await picker.getByRole('button', { name: 'Nhập cả playlist', exact: true }).click();
+  const importer = page.getByRole('dialog', { name: 'Mang playlist YouTube về đây' });
+  await importer.getByRole('button', { name: 'Xem trước', exact: true }).click();
+  await expect(importer.getByRole('combobox', { name: 'Lưu vào', exact: true })).toHaveValue(
+    target.id,
+  );
+  await importer.getByRole('checkbox', { name: 'Chọn tất cả', exact: true }).uncheck();
+  await importer.locator('.collection-pick input').nth(0).check();
+  await importer.locator('.collection-pick input').nth(8).check();
+  await importer.getByRole('button', { name: 'Nhập 2 bài đã chọn' }).click();
+  await expect(importer).toHaveCount(0);
+  await expect(picker).toBeVisible();
+  await expect(picker.locator('.collection-add-destination')).toContainText('9 bài');
+  expect(playlists).toHaveLength(3);
+  expect(commands.find((c) => c.action === 'playlist.save')).toMatchObject({
+    id: target.id,
+    video_ids: [songs[0].youtube_video_id, songs[8].youtube_video_id],
+  });
+  await picker.getByRole('button', { name: 'Xong', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Thêm bài', exact: true })).toBeFocused();
+  await expect(page.locator('.collection-track')).toHaveCount(9);
+  expect(batches).toEqual([]);
+  expect(roomCommands).toEqual([]);
+});
+
+test('failed song save keeps search and retries the same receipt without duplicating', async ({
+  page,
+}) => {
+  const { playlists, songs, commands, roomCommands } = await fixture(page);
+  await page.getByRole('button', { name: /Một chút bình yên/ }).click();
+  await page.getByRole('button', { name: 'Thêm bài', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Thêm bài vào playlist', exact: true });
+  await dialog.getByRole('textbox', { name: 'Tìm bài hát trên YouTube' }).fill('nhạc');
+  const row = dialog.locator('.song-row').nth(8);
+  const keys: string[] = [];
+  await page.route('**/api/v1/library', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    keys.push(route.request().headers()['idempotency-key']);
+    if (keys.length === 1)
+      return route.fulfill({ status: 429, json: { error: { code: 'RATE_LIMITED' } } });
+    return route.fallback();
+  });
+  await row.getByRole('button').click();
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await expect(dialog.getByRole('textbox', { name: 'Tìm bài hát trên YouTube' })).toHaveValue(
+    'nhạc',
+  );
+  await expect(row.getByRole('button')).toBeEnabled();
+  await row.getByRole('button').click();
+  await expect(row.getByRole('button')).toHaveText('Đã có');
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+  expect(keys).toHaveLength(2);
+  expect(keys[0]).toBe(keys[1]);
+  expect(playlists[1].items).toHaveLength(9);
+  expect(commands.find((c) => c.action === 'playlist.save')?.video_ids).toEqual([
+    songs[8].youtube_video_id,
+  ]);
+  expect(roomCommands).toEqual([]);
+});
+
+test('shared playlist add follows collaboration permission, including revocation while open', async ({
+  page,
+}) => {
+  const { playlists, commands } = await fixture(page);
+  playlists[2].can_edit = false;
+  playlists[2].can_manage = false;
+  playlists[2].collaborative = false;
+  async function openShared() {
+    await page.reload();
+    await chooseRoomTab(page, 'Thư viện của tôi');
+    await page.getByRole('tab', { name: 'Của phòng', exact: true }).click();
+    await page.getByRole('button', { name: /Gu nhạc của cả phòng/ }).click();
+  }
+  await openShared();
+  await expect(page.getByRole('button', { name: 'Thêm bài', exact: true })).toHaveCount(0);
+  playlists[2].can_edit = true;
+  playlists[2].collaborative = true;
+  await openShared();
+  await page.getByRole('button', { name: 'Thêm bài', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Thêm bài vào playlist', exact: true });
+  await dialog.getByRole('textbox', { name: 'Tìm bài hát trên YouTube' }).fill('nhạc');
+  await dialog.locator('.song-row').nth(8).getByRole('button').click();
+  await expect(dialog.locator('.collection-add-destination')).toContainText('9 bài');
+  playlists[2].can_edit = false;
+  await dialog.locator('.song-row').nth(9).getByRole('button').click();
+  await expect(
+    dialog.getByText('Bạn không còn quyền thêm bài vào playlist này.', { exact: true }),
+  ).toBeVisible();
+  await expect(dialog.locator('.song-row').nth(9).getByRole('button')).toBeDisabled();
+  expect(playlists[2].items).toHaveLength(9);
+  expect(
+    commands.filter((c) => c.action === 'playlist.save').every((c) => c.id === playlists[2].id),
+  ).toBe(true);
+});
+
+test('full playlist shows its limit and prevents an add', async ({ page }) => {
+  const { playlists, songs, commands } = await fixture(page);
+  playlists[1].items = Array.from({ length: 500 }, (_, i) => ({
+    id: crypto.randomUUID(),
+    song: { ...songs[0], youtube_video_id: `fullsong${String(i).padStart(3, '0')}` },
+  }));
+  await page.reload();
+  await chooseRoomTab(page, 'Thư viện của tôi');
+  await page.getByRole('button', { name: /Một chút bình yên/ }).click();
+  await page.getByRole('button', { name: 'Thêm bài', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Thêm bài vào playlist', exact: true });
+  await expect(
+    dialog.getByText('Playlist đã đủ 500 bài. Xóa bớt bài để thêm bài mới.'),
+  ).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Thêm bài', exact: true })).toBeDisabled();
+  await expect(
+    dialog.getByRole('button', { name: 'Nhập playlist YouTube', exact: true }),
+  ).toBeDisabled();
+  expect(commands).toEqual([]);
 });

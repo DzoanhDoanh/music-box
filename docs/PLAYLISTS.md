@@ -9,6 +9,8 @@ Vào phòng → **Cá nhân → Thư viện của tôi**. Trên điện thoại 
 
 Nút **Lưu vào playlist** có tại tìm kiếm, bài đang nghe, hàng chờ và lịch sử. **Lưu hàng chờ** giữ bộ nhạc hiện có để dùng lần sau. Trong playlist, dùng nút kéo ở đầu dòng; bàn phím hỗ trợ Enter, mũi tên và Enter để xác nhận. Khi đang lọc bài, việc kéo tạm khóa để tránh đổi nhầm vị trí.
 
+**Thêm bài trực tiếp:** mở playlist → **Thêm bài**, hoặc **Thêm bài đầu tiên** khi vừa tạo playlist trống. Tìm bằng tên/giọng nói hoặc dán link YouTube; nhấn **Thêm** ở bài muốn lưu. Kết quả đã có được đánh dấu, mỗi lần thêm có loading và thông báo. Hộp thêm vẫn mở để chọn tiếp. **Nhập playlist YouTube** trong hộp này chọn sẵn playlist đang mở làm đích lưu. Chỉ người có quyền chỉnh sửa thấy nút thêm; việc lưu không đổi hàng chờ hay ngắt bài đang nghe.
+
 **Nhập từ YouTube** đọc playlist công khai hoặc không công khai nhưng truy cập được bằng link. Xem trước, bỏ chọn bài và chọn đích lưu trước khi nhập. Giữ thứ tự nguồn, bỏ bài trùng và báo số video không khả dụng. Mỗi playlist ROOMTUNE tối đa 500 bài; nếu nguồn dài hơn, giao diện báo rõ chỉ đọc 500 mục đầu. Chưa hỗ trợ playlist riêng tư, Xem sau hoặc tự đồng bộ thay đổi từ YouTube. Dữ liệu được nhập thành một bản lưu độc lập.
 
 **Mix / Radio (`list=RD…`) — đã public ngày 30/11/2026:** dán link khi đang mở một bài trong Mix, xem trước rồi chọn bài để lưu vào playlist mới hoặc playlist có sẵn. ROOMTUNE đọc một lần danh sách công khai YouTube trả về, tối đa 50 mục, không chạy theo Mix vô hạn. Giao diện ghi rõ thời điểm đọc và số bài; danh sách có thể khác Mix cá nhân hóa trong tài khoản YouTube. Các bài lưu lại là playlist ROOMTUNE bình thường, có thể đổi tên, sắp xếp và phát lại; nhập không làm thay đổi hàng chờ hay bài đang phát.
