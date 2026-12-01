@@ -42,10 +42,12 @@ Trong lúc build/restart, domain tạm không phục vụ. `npm.cmd run dev` v�
 - DNS CNAME của `roomtune.dzoanh.me` trỏ tunnel trên, bật proxy Cloudflare. Hai ứng dụng của tunnel cũ không thay đổi.
 - `APP_BASE_URL` trong `.dev.vars` và Supabase Auth Site URL đều là `https://roomtune.dzoanh.me`; giữ hai URL local cho phát triển.
 - Preview chỉ nghe loopback, chỉ cho Host `roomtune.dzoanh.me` cùng localhost/IP theo Vite. Inspector và Local Explorer bị tắt.
-- Tunnel chỉ cho `/`, `/join`, `/login`, `/rooms`, `/room/<uuid>`, `/room/<uuid>/games`, `/room/<uuid>/games/<uuid>`, `/room/<uuid>/games/bau-cua`, `/room/<uuid>/games/bau-cua/<uuid>`, `/privacy`, `/assets/*`, favicon/robots và `/api/v1/*`. Đường dẫn debug, mã nguồn, `.env`, `.dev.vars`, `dist/roomtune` nhận 404. Không serve toàn bộ `dist`.
+- Tunnel chỉ cho các trang ứng dụng, assets và `/api/v1/*`. Các lobby/bàn tại `/room/<uuid>/games/{bau-cua,duck-race,ty-phu,co-tuong,bi-a}/<uuid?>` và đường dẫn cờ cá ngựa `/room/<uuid>/games/<uuid?>` được phép mở trực tiếp hoặc tải lại. Đường dẫn debug, mã nguồn, `.env`, `.dev.vars`, `dist/roomtune` nhận 404. Không serve toàn bộ `dist`.
 - Cloudflare Vite sao chép `.dev.vars` vào `dist/roomtune/.dev.vars` cho preview; file này chứa secrets và không phải static asset. Chỉ `dist/client` được phục vụ.
 
 Khi thao tác DNS bằng CLI phải chỉ định `--config cloudflared.roomtune.yml`. CLI trên máy này ưu tiên tunnel trong config mặc định ngay cả khi truyền tên khác; không dùng `--overwrite-dns` với bản ghi chưa đối chiếu.
+
+Khi thêm game, kiểm tra `tests/unit/tunnel-routes.test.ts`, chạy `cloudflared tunnel --config cloudflared.roomtune.yml ingress validate` và kiểm tra deep link qua HTTPS thực tế. Sau khi thay ingress cần khởi động lại đúng connector ROOMTUNE để áp dụng; chỉ kiểm tra API hoặc điều hướng nội bộ trong SPA chưa phát hiện được lỗi mở link trực tiếp.
 
 ## Cách dùng sau khi mở được domain
 
