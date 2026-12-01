@@ -38,7 +38,9 @@ export async function testBilliards({ sql, owner, check }) {
   const outsider = users[3];
 
   const store = {
-    consume: async () => {},
+    consume: async () => {
+      throw new Error('Billiards creation must consume its limit in SQL only');
+    },
     call: async (name, params) => {
       assert.match(name, /^billiards_[a-z_]+$/);
       const pairs = Object.entries(params),
@@ -88,6 +90,21 @@ export async function testBilliards({ sql, owner, check }) {
   };
 
   let game;
+  await check(
+    'billiards creation and receipt retries consume the rate limit exactly once',
+    async () => {
+      await resetCreateLimit();
+      const key = randomUUID();
+      const command = { name: 'Một lượt tạo', mode: 'EIGHT' };
+      const one = await create(owner, command, key);
+      assert.deepEqual(await create(owner, command, key), one);
+      const limit =
+        await sql`select count from private.rate_limits where key=${'billiards:create:' + owner}`;
+      assert.equal(limit[0].count, 1);
+      await service(owner).delete(room.id, one.state.id, randomUUID(), one.state.name);
+      await resetCreateLimit();
+    },
+  );
   await check('billiards tables open, seat two members and enforce turns', async () => {
     game = (await create(owner, { name: 'Bàn thử', mode: 'EIGHT' })).state;
     assert.equal(game.status, 'WAITING');
@@ -150,6 +167,9 @@ export async function testBilliards({ sql, owner, check }) {
   });
 
   await check('billiards tables are deleted only by their host or the room owner', async () => {
+    const before = (
+      await sql`select count(*)::int n from public.audit_logs where room_id=${room.id} and action='billiards.delete'`
+    )[0].n;
     await resetCreateLimit();
     const createKey = randomUUID();
     const command = { name: 'Bàn của Bạn 1', mode: 'CAROM' };
@@ -167,7 +187,7 @@ export async function testBilliards({ sql, owner, check }) {
       (
         await sql`select count(*)::int n from public.audit_logs where room_id=${room.id} and action='billiards.delete'`
       )[0].n,
-      2,
+      before + 2,
     );
   });
 

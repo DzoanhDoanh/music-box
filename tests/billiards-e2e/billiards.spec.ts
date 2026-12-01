@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { billiardsFixture, roomId } from './fixture';
+import { billiardsFixture, friend, roomId } from './fixture';
 
 const RAIL = 44,
   W = 1000,
@@ -12,6 +12,20 @@ async function openLobby(page: Page) {
   await expect(page.getByRole('heading', { name: 'Bi-a', level: 1 })).toBeVisible();
 }
 const table = (page: Page) => page.locator('canvas.bi-canvas');
+const cueIsPaintedAt = (page: Page, x: number, y: number) =>
+  table(page).evaluate(
+    (canvas: HTMLCanvasElement, p) => {
+      const vertical = canvas.height > canvas.width;
+      const scale = canvas.width / (vertical ? 588 : 1088);
+      const px = (vertical ? p.y + 44 : p.x + 44) * scale;
+      const py = (vertical ? 1044 - p.x : p.y + 44) * scale;
+      const [r, g, b] = canvas
+        .getContext('2d')!
+        .getImageData(Math.round(px), Math.round(py), 1, 1).data;
+      return r > 170 && g > 170 && b > 170;
+    },
+    { x, y },
+  );
 const status = (page: Page, text: string | RegExp) =>
   page.getByRole('status').filter({ hasText: text });
 const listenForSounds = (page: Page) =>
@@ -83,6 +97,7 @@ test('8 bi against the computer: break, the balls roll with sound, then the comp
   if (test.info().project.name === 'mobile') expect(box.height).toBeGreaterThan(box.width);
   else expect(box.width).toBeGreaterThan(box.height);
   await noHorizontalScroll(page);
+  await expect(page.getByRole('button', { name: 'Đánh bi', exact: true })).toBeInViewport();
   const axe = await new AxeBuilder({ page }).include('.bi-match').analyze();
   expect(axe.violations.filter((v) => ['critical', 'serious'].includes(v.impact ?? ''))).toEqual(
     [],
@@ -130,10 +145,12 @@ test('ball in hand: dragging the cue ball places it before the break', async ({
   await page.mouse.move(to.x, to.y, { steps: 6 });
   await page.mouse.up();
   // Hit with back spin: tap the bottom of the small cue ball.
+  await page.getByText('Chỉnh xoáy', { exact: true }).click();
   const spin = page.getByRole('group', { name: /Điểm chạm cơ/ });
   const sb = (await spin.boundingBox())!;
   await page.mouse.click(sb.x + sb.width / 2, sb.y + sb.height * 0.85);
   await expect(spin).toHaveAccessibleName(/Xoáy về/);
+  await page.getByText('Chỉnh xoáy', { exact: true }).click();
   await shoot(page, { x: 180, y: 160 }, { x: 750, y: 250 }, 0.6);
   await settle(page);
   const id = [...fixture.tables.keys()][0];
@@ -207,4 +224,200 @@ test('the computer’s reply waits and shows its cue instead of rolling straight
   await settle(page);
   // Every shot on the server was played on screen exactly once.
   expect(await cues()).toBe(fixture.tables.get(id)!.seq);
+});
+
+test('power controls, a rejected shot and a slow reply stay usable without duplicate shots', async ({
+  page,
+  context,
+}) => {
+  const fixture = await billiardsFixture(context);
+  await openLobby(page);
+  await page.getByRole('radio', { name: 'Người trong phòng' }).check();
+  await page.getByRole('button', { name: /Mở bàn/ }).click();
+  const id = [...fixture.tables.keys()][0];
+  fixture.join(id);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  const fire = page.getByRole('button', { name: 'Đánh bi', exact: true });
+  await expect(fire).toBeEnabled();
+  const before = await table(page).evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
+  fixture.timing.failure = 'BILLIARDS_STALE';
+  fixture.timing.delay = 300;
+  await fire.click();
+  await expect(fire).toBeDisabled();
+  await expect(fire).toBeEnabled();
+  expect(fixture.tables.get(id)!.seq).toBe(0);
+  // Compare the canvas itself; a toast can overlap a compositor screenshot on a phone.
+  expect(
+    await table(page).evaluate(
+      (canvas: HTMLCanvasElement, expected) => canvas.toDataURL() === expected,
+      before,
+    ),
+  ).toBe(true);
+  fixture.timing.failure = '';
+  fixture.timing.delay = 2500;
+  // A soft shot finishes rolling before its response. Controls remain locked in that gap.
+  await page.getByRole('slider', { name: 'Lực đánh', exact: true }).fill('5');
+  await fire.click();
+  await page.waitForTimeout(1500);
+  await expect(fire).toBeDisabled();
+  expect(fixture.timing.requests).toBe(2);
+  await settle(page);
+  await expect(status(page, 'Bình đang đánh')).toBeVisible();
+  expect(fixture.tables.get(id)!.seq).toBe(1);
+  expect(fixture.timing.requests).toBe(2);
+});
+
+test('keyboard placement and a single Enter strike send the selected power', async ({
+  page,
+  context,
+}) => {
+  const fixture = await billiardsFixture(context);
+  await openLobby(page);
+  await page.getByRole('radio', { name: 'Người trong phòng' }).check();
+  await page.getByRole('button', { name: /Mở bàn/ }).click();
+  const id = [...fixture.tables.keys()][0];
+  fixture.join(id);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.getByRole('button', { name: 'Đánh bi', exact: true })).toBeEnabled();
+  await table(page).focus();
+  await table(page).press('Alt+ArrowLeft');
+  await table(page).press('ArrowUp');
+  await expect(page.getByRole('slider', { name: 'Lực đánh', exact: true })).toHaveValue('55');
+  await table(page).press('Enter');
+  await settle(page);
+  const shot = fixture.tables.get(id)!.shots[0];
+  expect(shot.power).toBe(0.55);
+  expect(shot.start.find((b) => b.n === 0)!.x).toBe(240);
+  expect(fixture.timing.requests).toBe(1);
+});
+
+test('a spectator sees a remote shot and an externally deleted table replaces the cached canvas', async ({
+  page,
+  context,
+}) => {
+  const fixture = await billiardsFixture(context);
+  await openLobby(page);
+  await page.getByRole('button', { name: /Mở bàn/ }).click();
+  await expect(table(page)).toBeVisible();
+  const id = [...fixture.tables.keys()][0];
+  const state = fixture.tables.get(id)!;
+  state.host = friend;
+  state.seats.a = { id: friend, name: 'Bình', bot: false };
+  await page.reload();
+  await expect(page.getByText('Bạn đang xem bàn', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Đánh bi', exact: true })).toHaveCount(0);
+  fixture.play(id);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(status(page, 'Bình đang đánh…')).toBeVisible();
+  fixture.tables.delete(id);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.getByRole('heading', { name: 'Bàn này không còn nữa' })).toBeVisible();
+  await expect(table(page)).toHaveCount(0);
+});
+
+test('leaving during the cue animation cancels its sounds and frame loop', async ({
+  page,
+  context,
+}) => {
+  await listenForSounds(page);
+  const fixture = await billiardsFixture(context);
+  await openLobby(page);
+  await page.getByRole('button', { name: /Mở bàn/ }).click();
+  await expect(table(page)).toBeVisible();
+  await page.getByRole('button', { name: 'Đánh bi', exact: true }).click();
+  await expect(status(page, 'Bi đang lăn')).toBeVisible();
+  await page.getByRole('link', { name: 'Danh sách bàn', exact: true }).click();
+  await expect(table(page)).toHaveCount(0);
+  const count = (await sounds(page)).length;
+  await page.waitForTimeout(1600);
+  expect((await sounds(page)).length).toBe(count);
+  expect(fixture.timing.requests).toBeLessThanOrEqual(1);
+});
+
+test('the winning 8 rolls before the result is announced; rematch resets the table', async ({
+  page,
+  context,
+}) => {
+  const fixture = await billiardsFixture(context);
+  await openLobby(page);
+  await page.getByRole('radio', { name: 'Người trong phòng' }).check();
+  await page.getByRole('button', { name: /Mở bàn/ }).click();
+  await expect(table(page)).toBeVisible();
+  const id = [...fixture.tables.keys()][0];
+  fixture.join(id);
+  const state = fixture.tables.get(id)!;
+  Object.assign(state, {
+    opening: false,
+    ballInHand: false,
+    kitchen: false,
+    groups: { a: 'SOLID', b: 'STRIPE' },
+    balls: [
+      { n: 0, x: 600, y: 360, on: true },
+      { n: 8, x: 800, y: 430, on: true },
+      { n: 12, x: 200, y: 300, on: true },
+    ],
+  });
+  await page.reload();
+  await expect(page.getByText('bi trơn (1–7) · còn 0', { exact: false })).toBeVisible();
+  await page.getByRole('slider', { name: 'Lực đánh', exact: true }).fill('55');
+  await page.getByRole('button', { name: 'Đánh bi', exact: true }).click();
+  await expect.poll(() => fixture.tables.get(id)!.status).toBe('FINISHED');
+  await expect(status(page, 'Bi đang lăn')).toBeVisible();
+  await expect(status(page, 'An thắng')).toHaveCount(0);
+  await settle(page);
+  await expect(status(page, 'An thắng')).toBeVisible();
+  await page.getByRole('button', { name: /Ván mới/ }).click();
+  await expect(status(page, 'Bình đang đánh')).toBeVisible();
+  expect(fixture.tables.get(id)!.balls).toHaveLength(16);
+  expect(fixture.tables.get(id)!.score[state.seats.a!.id]).toBe(1);
+  await expect(page.getByRole('button', { name: 'Đánh bi', exact: true })).toBeDisabled();
+});
+
+test('table, touch placement and help remain usable across compact, landscape and wide views', async ({
+  page,
+  context,
+}, info) => {
+  const fixture = await billiardsFixture(context);
+  await openLobby(page);
+  await page.getByRole('button', { name: /Mở bàn/ }).click();
+  await expect(table(page)).toBeVisible();
+  const sizes =
+    info.project.name === 'mobile'
+      ? [
+          [360, 740],
+          [844, 390],
+        ]
+      : [
+          [1024, 768],
+          [1920, 1080],
+        ];
+  for (const [width, height] of sizes) {
+    await page.setViewportSize({ width, height });
+    await noHorizontalScroll(page);
+    await page.getByRole('button', { name: 'Đặt bi cái', exact: true }).click();
+    const spot = await point(page, 170, 150);
+    if (info.project.name === 'mobile') await page.touchscreen.tap(spot.x, spot.y);
+    else await page.mouse.click(spot.x, spot.y);
+    await expect.poll(() => cueIsPaintedAt(page, 170, 150)).toBe(true);
+    await expect.poll(() => cueIsPaintedAt(page, 250, 250)).toBe(false);
+    await page.getByRole('button', { name: 'Đặt bi cái', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Đánh bi', exact: true })).toBeEnabled();
+    // A cue ball cannot be placed over the existing rack.
+    expect(fixture.timing.requests).toBe(0);
+    await page.getByRole('button', { name: 'Luật và cách chơi bi-a' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Luật và cách chơi bi-a' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText('không push-out');
+    await dialog.getByRole('button', { name: 'Đóng', exact: true }).click();
+    await page.screenshot({ path: `test-results/billiards/layout-${width}.png`, fullPage: true });
+  }
+  await page.getByRole('button', { name: 'Chuyển giao diện sáng' }).click();
+  const axe = await new AxeBuilder({ page }).include('.bi-match').analyze();
+  expect(axe.violations.filter((v) => ['critical', 'serious'].includes(v.impact ?? ''))).toEqual(
+    [],
+  );
+  await page.screenshot({
+    path: `test-results/billiards/light-${info.project.name}.png`,
+    fullPage: true,
+  });
 });

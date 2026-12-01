@@ -32,7 +32,7 @@ export class BilliardsService {
   }
 
   async create(room: string, key: string, command: CreateBilliards) {
-    await this.store.consume('billiards:create:' + this.actor, 20, 3600);
+    // SQL checks the receipt first and consumes the creation limit atomically once.
     // The SQL function replaces this placeholder with the profile name.
     const state = createBilliardsState(
       crypto.randomUUID(),

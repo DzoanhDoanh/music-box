@@ -1,7 +1,17 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Bot, Flag, Plus, RotateCcw, Users, Volume2, VolumeX } from 'lucide-react';
+import {
+  ArrowLeft,
+  Bot,
+  CircleHelp,
+  Flag,
+  Plus,
+  RotateCcw,
+  Users,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import type { Snapshot } from '../../../shared/contracts';
 import { AppError } from '../../../shared/domain';
 import {
@@ -12,11 +22,17 @@ import {
   type BilliardsState,
   type CreateBilliards,
 } from '../../../shared/billiards/contracts';
-import { ballGroup, groupNames, type Level, type Side } from '../../../shared/billiards/engine';
+import {
+  ballGroup,
+  groupNames,
+  targets,
+  type Level,
+  type Side,
+} from '../../../shared/billiards/engine';
 import { useBilliards, useBilliardsList } from '../../lib/billiards';
 import { setTableSoundOn, tableSoundOn } from '../../lib/billiards-sound';
 import DeleteResource from '../DeleteResource';
-import { AsyncButton, Button, Confirm, ErrorState, Loading } from '../ui';
+import { AsyncButton, Button, Confirm, ErrorState, Loading, Modal } from '../ui';
 import BilliardsTable, { type Playing } from './BilliardsTable';
 import './billiards.css';
 
@@ -231,24 +247,34 @@ function BilliardsMatch({ snapshot, game }: { snapshot: Snapshot; game: string }
   const [sound, setSound] = useState(tableSoundOn);
   const [playing, setPlaying] = useState<Playing>(null);
   const animating = playing !== null;
-  // Opening a table brings the players and the whole table into view, so play needs no scrolling.
-  const stage = useRef<HTMLDivElement>(null);
-  const ready = Boolean(query.data);
-  useEffect(() => {
-    if (ready) stage.current?.scrollIntoView({ block: 'start' });
-  }, [ready]);
+  const [help, setHelp] = useState(false);
   const state = query.data?.state;
-  // Shot results stay hidden until their balls have finished rolling on screen.
-  const [settled, setSettled] = useState<number | null>(null);
-  const shownSeq = settled ?? state?.seq ?? 0;
+  const latest = useRef(state);
+  latest.current = state;
+  const [settled, setSettled] = useState(state);
+  useEffect(() => {
+    if (state && !settled) setSettled(state);
+  }, [state, settled]);
+  const onAnimating = useCallback((next: Playing) => {
+    setPlaying(next);
+    if (!next) setSettled(latest.current);
+  }, []);
+  // Scores, remaining balls and the winner change only after the corresponding animation.
+  const display = (
+    settled && (animating || pending || (state && state.seq > settled.seq)) ? settled : state
+  )!;
+  const shownSeq = display?.seq ?? 0;
 
-  if (!state) {
-    if (query.error instanceof AppError && query.error.code === 'NOT_FOUND')
+  const unavailable =
+    query.error instanceof AppError &&
+    ['NOT_FOUND', 'PERMISSION_DENIED', 'NOT_MEMBER'].includes(query.error.code);
+  if (!state || unavailable) {
+    if (unavailable)
       return (
         <section className="bi-party" aria-label="Ván bi-a">
           <div className="bi-card bi-gone" role="status">
             <h2>Bàn này không còn nữa</h2>
-            <p className="muted">Chủ bàn hoặc chủ phòng đã xóa bàn này.</p>
+            <p className="muted">Bàn đã được xóa hoặc bạn không còn quyền truy cập.</p>
             <Button asChild variant="primary">
               <Link to={`/room/${room}/games/bi-a`}>
                 <ArrowLeft size={16} /> Về danh sách bàn
@@ -275,26 +301,25 @@ function BilliardsMatch({ snapshot, game }: { snapshot: Snapshot; game: string }
   const host = state.host === me;
   const canManage = host || snapshot.role === 'owner';
   const freeSide = !state.seats.a ? 'a' : !state.seats.b ? 'b' : null;
-  const turnText =
-    state.status === 'WAITING'
+  const turnText = playing
+    ? playing.remote
+      ? `${state.seats[playing.by]?.name ?? 'Đối thủ'} đang đánh…`
+      : 'Bi đang lăn…'
+    : display.status === 'WAITING'
       ? 'Đang chờ đối thủ vào bàn'
-      : state.status === 'FINISHED'
-        ? resultText(state)
-        : state.status === 'CANCELLED'
+      : display.status === 'FINISHED'
+        ? resultText(display)
+        : display.status === 'CANCELLED'
           ? 'Bàn đã hủy'
-          : playing
-            ? playing.remote
-              ? `${state.seats[playing.by]?.name ?? 'Đối thủ'} đang đánh…`
-              : 'Bi đang lăn…'
-            : pending
-              ? rival?.bot
-                ? 'Máy đang đánh…'
-                : 'Đang gửi cú đánh…'
-              : myTurn
-                ? state.ballInHand
-                  ? 'Lượt của bạn · được đặt bi cái'
-                  : 'Lượt của bạn'
-                : `${state.seats[state.turn]?.name ?? 'Đối thủ'} đang đánh`;
+          : pending
+            ? rival?.bot
+              ? 'Máy đang đánh…'
+              : 'Đang gửi cú đánh…'
+            : myTurn
+              ? state.ballInHand
+                ? 'Lượt của bạn · được đặt bi cái'
+                : 'Lượt của bạn'
+              : `${state.seats[state.turn]?.name ?? 'Đối thủ'} đang đánh`;
 
   return (
     <section className="bi-party bi-match" aria-label="Ván bi-a">
@@ -309,48 +334,74 @@ function BilliardsMatch({ snapshot, game }: { snapshot: Snapshot; game: string }
           <small>
             {modeNames[state.mode]}
             {state.mode === 'CAROM' ? ` · tới ${state.target} điểm` : ''} ·{' '}
-            {statusNames[state.status]}
+            {statusNames[display.status]}
           </small>
         </div>
         <Button
           variant="ghost"
+          className="bi-sound-button"
+          aria-label={`Âm thanh ${sound ? 'bật' : 'tắt'}`}
           aria-pressed={sound}
           onClick={() => {
             setTableSoundOn(!sound);
             setSound(!sound);
           }}
         >
-          {sound ? <Volume2 size={16} /> : <VolumeX size={16} />} Âm thanh {sound ? 'bật' : 'tắt'}
+          {sound ? <Volume2 size={16} /> : <VolumeX size={16} />}
+        </Button>
+        <Button variant="ghost" onClick={() => setHelp(true)} aria-label="Luật và cách chơi bi-a">
+          <CircleHelp size={18} /> <span>Hướng dẫn</span>
         </Button>
       </header>
-      <div className="bi-stage" ref={stage}>
+      {query.error && (
+        <p className="bi-warning" role="status">
+          Đang mất kết nối. Bàn sẽ cập nhật lại khi kết nối trở lại.
+        </p>
+      )}
+      <div className="bi-stage">
         <div className="bi-players">
           {(['a', 'b'] as const).map((side) => (
             <PlayerCard
               key={side}
-              state={state}
+              state={display}
               side={side}
               me={me}
-              active={state.status === 'PLAYING' && state.turn === side && !animating}
+              active={state.status === 'PLAYING' && state.turn === side && !animating && !pending}
             />
           ))}
+        </div>
+        <div className="bi-table-status">
+          <p
+            className={'bi-turn' + (myTurn && !animating && !pending ? ' mine' : '')}
+            role="status"
+          >
+            {turnText}
+          </p>
+          <span className="bi-target">
+            {!mine
+              ? 'Bạn đang xem bàn'
+              : state.mode === 'CAROM'
+                ? `Bi cái của bạn: ${mine === 'a' ? 'trắng' : 'vàng'}`
+                : state.opening
+                  ? 'Phá bi · đặt bi sau vạch'
+                  : `Chạm trước: ${
+                      targets(display, mine)
+                        .map((b) => b.n)
+                        .join(', ') || '—'
+                    }`}
+          </span>
         </div>
         <BilliardsTable
           state={state}
           side={mine}
-          canShoot={myTurn && !pending}
-          onAnimating={(next) => {
-            setPlaying(next);
-            setSettled(next ? (settled ?? shownSeq) : null);
-          }}
+          canShoot={myTurn && !pending && !query.error}
+          onAnimating={onAnimating}
           onShoot={async (shot, place) => Boolean(await send({ action: 'shoot', ...shot, place }))}
         />
       </div>
       <div className="bi-layout">
         <section className="bi-card" aria-label="Trạng thái ván">
-          <p className={'bi-turn' + (myTurn && !animating ? ' mine' : '')} role="status">
-            {turnText}
-          </p>
+          <h2>Bàn đấu</h2>
           {state.note && !animating && <p className="muted bi-note">{state.note}</p>}
           <div className="bi-actions">
             {state.status === 'PLAYING' && mine && (
@@ -364,7 +415,7 @@ function BilliardsMatch({ snapshot, game }: { snapshot: Snapshot; game: string }
                 </Button>
               </Confirm>
             )}
-            {state.status === 'FINISHED' && mine && state.seats.a && state.seats.b && (
+            {display.status === 'FINISHED' && mine && state.seats.a && state.seats.b && (
               <AsyncButton
                 variant="primary"
                 disabled={pending || animating}
@@ -439,6 +490,69 @@ function BilliardsMatch({ snapshot, game }: { snapshot: Snapshot; game: string }
           )}
         </section>
       </div>
+      <Modal
+        open={help}
+        onOpenChange={setHelp}
+        title="Luật và cách chơi bi-a"
+        description="Luật chơi tại ROOMTUNE"
+      >
+        <div className="bi-rules">
+          <p>{modeHelp[state.mode]}</p>
+          <ul>
+            {state.mode === 'EIGHT' && (
+              <>
+                <li>
+                  Phá bi chưa chia nhóm. Bi đầu tiên vào hợp lệ ở lượt sau sẽ quyết định trơn hoặc
+                  sọc.
+                </li>
+                <li>
+                  Phải chạm nhóm của mình trước; khi hết nhóm mới được đánh bi 8. Bi 8 vào sớm hoặc
+                  kèm lỗi sẽ thua.
+                </li>
+                <li>Bi 8 vào khi phá sẽ được đặt lại; phá hợp lệ có bi vào thì tiếp tục lượt.</li>
+              </>
+            )}
+            {state.mode === 'NINE' && (
+              <li>
+                Được đánh phối hợp để vào bi 9, miễn chạm bi nhỏ nhất trước. Bi 9 vào kèm lỗi sẽ
+                được đặt lại.
+              </li>
+            )}
+            {state.mode !== 'CAROM' && (
+              <>
+                <li>Phá bi phải có bi mục tiêu vào lỗ hoặc ít nhất 4 bi mục tiêu chạm băng.</li>
+                <li>
+                  Sau phá bi, phải có bi vào lỗ hoặc có bi chạm băng sau va chạm. Lỗi cho đối thủ
+                  đặt bi cái.
+                </li>
+                <li>
+                  Chơi giao lưu: không gọi lỗ, không push-out; phá lỗi chuyển lượt và cho đặt bi,
+                  không chọn phá lại.
+                </li>
+              </>
+            )}
+            {state.mode === 'CAROM' && (
+              <li>
+                Đây là phăng tự do, không cần chạm đủ 3 băng. Ghi điểm được đánh tiếp; trượt thì đổi
+                lượt.
+              </li>
+            )}
+          </ul>
+          <h3>Điều khiển</h3>
+          <p>
+            Chạm hoặc kéo trên bàn để ngắm. Chỉnh thanh lực rồi bấm Đánh bi. Bạn cũng có thể kéo cây
+            cơ về sau rồi thả.
+          </p>
+          <p>
+            Khi được đặt bi: kéo bi cái hoặc bật Đặt bi cái rồi chạm vào chỗ trống. Trên bàn phím,
+            dùng Alt + mũi tên để đặt bi.
+          </p>
+          <p>
+            Chọn bàn bằng phím Tab: ← → để ngắm, giữ Shift để chỉnh nhỏ; ↑ ↓ chỉnh lực, Enter hoặc
+            Space để đánh. Chỉnh xoáy dùng các phím mũi tên, phím 0 để bỏ xoáy.
+          </p>
+        </div>
+      </Modal>
       {canManage && (
         <div className="delete-zone">
           <DeleteResource

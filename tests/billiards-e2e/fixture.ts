@@ -15,7 +15,7 @@ export async function billiardsFixture(context: BrowserContext) {
   const tables = new Map<string, BilliardsState>();
   const deleted: string[] = [];
   /** Milliseconds each move takes to answer, to watch the board while the computer thinks. */
-  const timing = { delay: 0 };
+  const timing = { delay: 0, failure: '', requests: 0 };
   const at = new Date().toISOString();
   const room = {
     room: {
@@ -128,10 +128,12 @@ export async function billiardsFixture(context: BrowserContext) {
       }
       if (table && path === `${base}/${id}`) {
         if (request.method() === 'POST') {
+          timing.requests++;
           const body = request.postDataJSON();
           if (body.version !== table.version)
-            return json({ error: { code: 'COTUONG_STALE' } }, 409);
+            return json({ error: { code: 'BILLIARDS_STALE' } }, 409);
           if (timing.delay) await new Promise((done) => setTimeout(done, timing.delay));
+          if (timing.failure) return json({ error: { code: timing.failure } }, 409);
           tables.set(id, transition(table, me, 'An', body.command, now(), random));
         }
         return json({ state: tables.get(id), serverNow: now() });

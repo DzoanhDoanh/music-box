@@ -1,3 +1,4 @@
+import '../components/game/game-shell.css';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link, matchPath, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';

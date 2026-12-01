@@ -181,7 +181,7 @@ describe('client request replay', () => {
     ).rejects.toHaveProperty('code', 'UNAUTHORIZED');
     expect(request).not.toHaveBeenCalled();
   });
-  it.each(['commands', 'chat'])(
+  it.each(['commands', 'chat', 'billiards', 'billiards/table-id', 'billiards/table-id/delete'])(
     'keeps the exact payload and receipt key after an ambiguous %s failure',
     async (endpoint) => {
       vi.useFakeTimers();

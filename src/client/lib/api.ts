@@ -88,7 +88,9 @@ export async function api<T>(
     path === '/rooms' ||
     path === '/library' ||
     /^\/rooms\/[\w-]+\/playlist-queue$/.test(path) ||
-    /^\/rooms\/[\w-]+\/(commands|chat|wheel|games(?:\/[\w-]+)?|ty-phu(?:\/[\w-]+)?)$/.test(path);
+    /^\/rooms\/[\w-]+\/(commands|chat|wheel|games(?:\/[\w-]+)?|ty-phu(?:\/[\w-]+)?|billiards(?:\/[\w-]+(?:\/delete)?)?)$/.test(
+      path,
+    );
   return withRetry(
     async () => {
       if (!navigator.onLine) throw new AppError('OFFLINE');

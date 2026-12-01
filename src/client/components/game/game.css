@@ -851,151 +851,6 @@
     animation: none;
   }
 }
-/* Dedicated game surface. Player DOM stays in Room; only its layout changes. */
-.game-screen {
-  display: block;
-  height: 100dvh;
-  min-height: 480px;
-}
-.game-screen > .sidebar,
-.game-screen .dashboard-top,
-.game-screen .room-heading,
-.game-screen .mobile-tabs,
-.game-screen .dashboard-footer {
-  display: none;
-}
-.game-screen .dashboard-content {
-  margin: 0;
-  width: 100%;
-  height: 100%;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-.game-screen .dashboard-main {
-  padding: 0 24px 18px;
-  max-width: 1800px;
-  margin: 0 auto;
-  width: 100%;
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-.game-screen-header {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  min-height: 66px;
-  flex-shrink: 0;
-  border-bottom: 1px solid var(--line);
-  margin-bottom: 14px;
-}
-.game-screen-header .button {
-  padding: 10px 12px;
-  font-size: 12px;
-}
-.game-room-label {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  font-size: 12px;
-  color: var(--muted);
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.game-chat-slot {
-  width: 116px;
-  height: 56px;
-  flex-shrink: 0;
-  margin-left: auto;
-}
-.game-screen .room-workspace {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-items: stretch;
-  gap: 18px;
-}
-.game-screen .room-content {
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  grid-column: 1;
-  grid-row: 1;
-}
-.game-screen .room-playback {
-  display: none;
-}
-.game-screen .room-workspace:has(.youtube-container) {
-  grid-template-columns: minmax(0, 1fr) 232px;
-}
-.game-screen .room-playback:has(.youtube-container) {
-  display: flex;
-  flex-direction: column;
-  grid-column: 2;
-  grid-row: 1;
-  gap: 12px;
-  overflow-y: auto;
-}
-.game-screen .room-playback > .now-playing,
-.game-screen .room-playback > .room-detail {
-  display: none;
-}
-.game-screen .room-playback .panel {
-  padding: 8px;
-  display: block;
-  margin: 0;
-}
-.game-screen .room-playback .panel-title h2 {
-  font-size: 12px;
-}
-.game-screen .room-playback .panel-title h2 svg {
-  width: 16px;
-}
-.game-screen .room-playback .panel-title {
-  gap: 5px;
-  margin-bottom: 8px;
-}
-.game-screen .room-playback .panel-title .badge {
-  font-size: 9px;
-}
-.game-screen .room-playback .panel-title .button {
-  padding: 4px 6px;
-}
-.game-screen .room-playback .youtube-container {
-  width: 100%;
-  min-width: 200px;
-  height: 200px;
-  min-height: 200px;
-  aspect-ratio: auto;
-  border-radius: 10px;
-}
-.game-screen .room-playback .youtube-container iframe {
-  min-width: 200px;
-  min-height: 200px;
-}
-.game-screen .room-playback .panel > p:not([role]),
-.game-screen .room-playback .host-welcome {
-  display: none;
-}
-.game-screen .room-playback .player-controls {
-  grid-template-columns: repeat(3, 44px);
-  gap: 7px;
-}
-.game-screen .room-playback .player-controls > span {
-  grid-column: 1/-1;
-}
-.game-screen .room-playback .listener-controls {
-  font-size: 11px;
-}
-.game-screen .room-playback .listener-controls .button {
-  font-size: 11px;
-  padding: 6px;
-}
 .game-screen .game-lobby {
   overflow-y: auto;
   padding-bottom: 30px;
@@ -1348,13 +1203,7 @@
     transform: scale(1);
   }
 }
-body:has(.game-screen) .chat-dock .theme-switch {
-  margin: 0;
-}
 @media (max-width: 1050px) {
-  .game-screen .dashboard-main {
-    padding: 0 14px 14px;
-  }
   .game-match .game-arena {
     grid-template-columns: minmax(0, 1fr) 214px;
     gap: 12px;
@@ -1380,80 +1229,6 @@ body:has(.game-screen) .chat-dock .theme-switch {
   }
 }
 @media (max-width: 760px) {
-  .game-screen {
-    min-height: 540px;
-  }
-  .game-screen .dashboard-main {
-    padding: 0 10px max(10px, env(safe-area-inset-bottom));
-  }
-  .game-screen-header {
-    min-height: 56px;
-    margin-bottom: 8px;
-    gap: 5px;
-  }
-  .game-screen-header .button {
-    padding: 8px 4px;
-    font-size: 11px;
-  }
-  .game-room-label {
-    display: none;
-  }
-  .game-screen .room-workspace {
-    gap: 8px;
-  }
-  .game-screen .room-workspace:has(.youtube-container) {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) 208px;
-  }
-  .game-screen .room-playback:has(.youtube-container) {
-    grid-column: 1;
-    grid-row: 2;
-    overflow: visible;
-  }
-  .game-screen .room-playback .panel:has(.youtube-container) {
-    display: grid;
-    grid-template-columns: 200px minmax(0, 1fr);
-    gap: 4px 8px;
-    padding: 3px;
-    height: 208px;
-    overflow-y: auto;
-  }
-  .game-screen .room-playback .youtube-container {
-    grid-column: 1;
-    grid-row: 1 / span 8;
-    width: 200px;
-    height: 200px;
-  }
-  .game-screen .room-playback .panel > :not(.youtube-container) {
-    grid-column: 2;
-    margin: 0;
-  }
-  .game-screen .room-playback .panel-title h2,
-  .game-screen .room-playback .panel-title .badge {
-    display: none;
-  }
-  .game-screen .room-playback .player-controls {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 3px;
-  }
-  .game-screen .room-playback .player-controls > span {
-    width: 100%;
-    font-size: 10px;
-  }
-  .game-screen .room-playback .player-controls > svg {
-    display: none;
-  }
-  .game-screen .room-playback .player-controls > input {
-    width: 100%;
-  }
-  .game-screen .room-playback .listener-controls {
-    gap: 5px;
-  }
-  .game-screen .room-playback .listener-controls label {
-    font-size: 10px;
-    gap: 3px;
-  }
   .game-match .game-header {
     margin-bottom: 6px;
     gap: 5px;
@@ -1592,13 +1367,6 @@ body:has(.game-screen) .chat-dock .theme-switch {
   }
 }
 @media (max-height: 540px) and (min-width: 640px) {
-  .game-screen {
-    min-height: 360px;
-  }
-  .game-screen-header {
-    min-height: 48px;
-    margin-bottom: 4px;
-  }
   .game-match .game-header {
     margin-bottom: 4px;
   }

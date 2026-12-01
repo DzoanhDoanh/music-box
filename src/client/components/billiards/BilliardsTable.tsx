@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { RotateCcw, RotateCw } from 'lucide-react';
+import { Crosshair, LoaderCircle, Play, RotateCcw, RotateCw } from 'lucide-react';
 import type { BilliardsState } from '../../../shared/billiards/contracts';
 import { HEAD_STRING, cueOf, targets, type Side } from '../../../shared/billiards/engine';
 import {
@@ -35,7 +35,7 @@ const THRUST = 90;
 /** How far the cue can be drawn back, in table units: the full pull is full power. */
 const MAX_PULL = 170;
 /** Room kept on screen for the players bar and the controls around the table. */
-const RESERVE = 210;
+const RESERVE = 310;
 
 type Place = { x: number; y: number };
 /** A shot to play on screen. `remote` shots (the computer's or the opponent's) are lined up first. */
@@ -71,19 +71,40 @@ export default function BilliardsTable({
   const [spin, setSpin] = useState<Spin>({ x: 0, y: 0 });
   const [place, setPlace] = useState<Place | null>(null);
   const [running, setRunning] = useState(false);
+  const [waiting, setWaiting] = useState(false);
+  const [placing, setPlacing] = useState(false);
+  const hasControls = side !== null && state.status !== 'CANCELLED';
+  const inFlight = useRef(false);
+  const alive = useRef(true);
+  const frameId = useRef(0);
+  const notify = useRef(onAnimating);
+  notify.current = onAnimating;
+  const schedule = (callback: FrameRequestCallback) => {
+    frameId.current = requestAnimationFrame(callback);
+  };
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      cancelAnimationFrame(frameId.current);
+      queue.current = [];
+      busy.current = false;
+    };
+  }, []);
 
   // ---------------------------------------------------------------- layout
   useEffect(() => {
     const box = wrap.current;
     if (!box) return;
     const fit = () => {
-      const width = box.clientWidth;
+      // On wide screens controls sit beside the canvas instead of below it.
+      const width = box.clientWidth - (hasControls && box.clientWidth >= 900 ? 246 : 0);
       // Narrow screens turn the table upright so the balls stay a usable size.
       const vertical = width < 600;
       const long = W + 2 * RAIL,
         short = H + 2 * RAIL;
       // The whole table fits on screen: limited by the width and by the window's height.
-      const room = Math.max(240, window.innerHeight - RESERVE);
+      const room = Math.max(220, window.innerHeight - RESERVE);
       const scale = Math.min(width / (vertical ? short : long), room / (vertical ? long : short));
       setLayout({
         width: (vertical ? short : long) * scale,
@@ -100,7 +121,7 @@ export default function BilliardsTable({
       observer.disconnect();
       window.removeEventListener('resize', fit);
     };
-  }, []);
+  }, [hasControls]);
 
   // ---------------------------------------------------------------- what is shown
   const cueN = side ? cueOf(state, side) : cueOf(state, state.turn);
@@ -149,15 +170,16 @@ export default function BilliardsTable({
       orient(ctx);
       const light = lightFor(layout.vertical);
       if (latest.current.kitchen && overlay) paintKitchen(ctx);
-      for (const b of balls) if (b.on) paintShadow(ctx, b, light);
-      for (const b of balls) if (b.on) paintBall(ctx, b, carom, layout.vertical);
+      const visible = overlay ? withPlace(balls) : balls;
+      for (const b of visible) if (b.on) paintShadow(ctx, b, light);
+      for (const b of visible) if (b.on) paintBall(ctx, b, carom, layout.vertical);
       if (stick) {
         const ball = balls.find((b) => b.n === stick.cue);
         if (ball) drawAim(ctx, balls, ball, stick, stick.back, false, light);
         return;
       }
       if (!overlay) return;
-      const cue = cueAt(balls);
+      const cue = cueAt(visible);
       if (overlay && latest.current.ballInHand) {
         ctx.save();
         ctx.setLineDash([5, 4]);
@@ -168,7 +190,7 @@ export default function BilliardsTable({
         ctx.stroke();
         ctx.restore();
       }
-      drawAim(ctx, withPlace(balls), cue, aim, (pull ?? 0) * MAX_PULL, true, light);
+      drawAim(ctx, visible, cue, aim, (pull ?? 0) * MAX_PULL, true, light);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [layout, carom, aim, pull, place, placeOk],
@@ -179,32 +201,35 @@ export default function BilliardsTable({
   const local = useRef<number | null>(null);
   const queue = useRef<Job[]>([]);
   const busy = useRef(false);
-  const overlayOn = canShoot && !running;
+  const overlayOn = canShoot && !running && !waiting;
   const overlayRef = useRef(overlayOn);
   overlayRef.current = overlayOn;
   const drawRef = useRef(draw);
   drawRef.current = draw;
 
   const run = useCallback(() => {
-    if (busy.current) return;
+    if (!alive.current || busy.current) return;
     const job = queue.current.shift();
     if (!job) {
+      // Keep the simulated resting balls while a slow request is being confirmed.
+      // Never snap back to the pre-shot snapshot in this gap.
+      if (inFlight.current) return;
       shown.current = latest.current.balls;
       setRunning(false);
-      onAnimating(null);
+      notify.current(null);
       drawRef.current(shown.current, overlayRef.current);
       return;
     }
     busy.current = true;
     setRunning(true);
-    onAnimating({ by: job.by, remote: job.remote });
+    notify.current({ by: job.by, remote: job.remote });
     const result = simulate(job.start, job.cue, job.shot, carom ? [] : POCKETS, 8);
     const frames = result.frames!;
     const events = result.events.slice();
     const roll = () => {
       playTableSound('cue', job.shot.power);
       const t0 = performance.now();
-      requestAnimationFrame(function frame() {
+      schedule(function frame() {
         const t = (performance.now() - t0) / 1000;
         while (events.length && events[0].t <= t) sound(events.shift()!);
         const f = frames[Math.min(frames.length - 1, Math.floor(t * 60))];
@@ -217,8 +242,9 @@ export default function BilliardsTable({
           })),
           false,
         );
-        if (t * 60 < frames.length) requestAnimationFrame(frame);
+        if (t * 60 < frames.length) schedule(frame);
         else {
+          shown.current = result.balls;
           busy.current = false;
           run();
         }
@@ -229,7 +255,7 @@ export default function BilliardsTable({
     if (!job.remote) return roll();
     const t0 = performance.now(),
       pullTo = job.shot.power * MAX_PULL;
-    requestAnimationFrame(function line() {
+    schedule(function line() {
       const t = performance.now() - t0;
       if (t >= LINE_UP + DRAW_BACK + THRUST) return roll();
       const back =
@@ -239,9 +265,9 @@ export default function BilliardsTable({
             ? pullTo * Math.sin((((t - LINE_UP) / DRAW_BACK) * Math.PI) / 2)
             : pullTo * (1 - ((t - LINE_UP - DRAW_BACK) / THRUST) ** 2);
       drawRef.current(job.start, false, { cue: job.cue, dx: job.shot.dx, dy: job.shot.dy, back });
-      requestAnimationFrame(line);
+      schedule(line);
     });
-  }, [carom, onAnimating]);
+  }, [carom]);
 
   useEffect(() => {
     if (seen.current === null) {
@@ -260,12 +286,13 @@ export default function BilliardsTable({
         remote: true,
       });
     if (!busy.current) run();
-  }, [state.seq, state.shots, state.balls, run]);
+  }, [state.seq, state.shots, state.balls, waiting, run]);
 
   // Each new turn starts aimed at a legal ball, with no spin and the cue ball where it lies.
   const turnKey = `${state.version}|${state.turn}|${state.status}`;
   useEffect(() => {
     setPlace(null);
+    setPlacing(false);
     setSpin({ x: 0, y: 0 });
     if (!canShoot) return;
     const balls = latest.current.balls;
@@ -286,7 +313,12 @@ export default function BilliardsTable({
 
   // ---------------------------------------------------------------- shooting
   const strike = (power: number) => {
-    if (!overlayOn || !placeOk || power < 0.03) return;
+    if (!overlayOn || busy.current || inFlight.current || !placeOk || power < 0.03) return;
+    inFlight.current = true;
+    busy.current = true;
+    setWaiting(true);
+    setPlacing(false);
+    local.current = state.seq + 1;
     const shot = normalShot(aim.dx, aim.dy, power, spin);
     const where = place && state.ballInHand ? place : null;
     const start = withPlace(state.balls);
@@ -295,6 +327,7 @@ export default function BilliardsTable({
     const from = power * MAX_PULL;
     const t0 = performance.now();
     setRunning(true);
+    notify.current({ by: side!, remote: false });
     const thrust = () => {
       const t = Math.min(1, (performance.now() - t0) / 90);
       drawRef.current(start, false, {
@@ -304,17 +337,27 @@ export default function BilliardsTable({
         back: from * (1 - t * t),
       });
       if (t < 1) {
-        requestAnimationFrame(thrust);
+        schedule(thrust);
         return;
       }
-      local.current = state.seq + 1;
       queue.current.push({ start, cue: cueN, shot, by: side!, remote: false });
+      busy.current = false;
       run();
-      void onShoot(shot, where).then((ok) => {
-        if (!ok) local.current = null;
-      });
+      const confirmed = (ok: boolean) => {
+        if (!alive.current) return;
+        inFlight.current = false;
+        if (!ok) {
+          cancelAnimationFrame(frameId.current);
+          queue.current = [];
+          busy.current = false;
+          local.current = null;
+        }
+        // The render/effect below now sees the reconciled server snapshot.
+        setWaiting(false);
+      };
+      void onShoot(shot, where).then(confirmed, () => confirmed(false));
     };
-    requestAnimationFrame(thrust);
+    schedule(thrust);
   };
 
   // ---------------------------------------------------------------- input
@@ -326,7 +369,8 @@ export default function BilliardsTable({
   };
   const drag = useRef<{ mode: 'cue' | 'aim' | 'pull'; grip: number } | null>(null);
   const pointer = (e: React.PointerEvent, phase: 'down' | 'move') => {
-    if (!overlayOn) return;
+    if (!overlayOn || busy.current || inFlight.current || (phase === 'down' && e.button !== 0))
+      return;
     const p = toTable(e);
     const cue = cueAt(state.balls);
     const len = Math.sqrt(aim.dx * aim.dx + aim.dy * aim.dy) || 1;
@@ -337,7 +381,7 @@ export default function BilliardsTable({
     const across = Math.abs((p.x - cue.x) * uy - (p.y - cue.y) * ux);
     if (phase === 'down') {
       const near = (p.x - cue.x) ** 2 + (p.y - cue.y) ** 2 < (2.4 * R) ** 2;
-      if (state.ballInHand && near) drag.current = { mode: 'cue', grip: 0 };
+      if (state.ballInHand && (near || placing)) drag.current = { mode: 'cue', grip: 0 };
       else if (along < -R && along > -(R + MAX_PULL + 340) && across < 45)
         drag.current = { mode: 'pull', grip: along };
       else drag.current = { mode: 'aim', grip: 0 };
@@ -375,6 +419,25 @@ export default function BilliardsTable({
   };
   const keys = (e: React.KeyboardEvent) => {
     if (!overlayOn) return;
+    if (e.altKey && state.ballInHand && e.key.startsWith('Arrow')) {
+      const cue = cueAt(state.balls);
+      const step = e.shiftKey ? 2 : 10;
+      setPlace({
+        x: Math.max(
+          R,
+          Math.min(
+            state.kitchen ? HEAD_STRING : W - R,
+            cue.x + (e.key === 'ArrowRight' ? step : e.key === 'ArrowLeft' ? -step : 0),
+          ),
+        ),
+        y: Math.max(
+          R,
+          Math.min(H - R, cue.y + (e.key === 'ArrowDown' ? step : e.key === 'ArrowUp' ? -step : 0)),
+        ),
+      });
+      e.preventDefault();
+      return;
+    }
     const fine = e.shiftKey ? 0.2 : 1;
     if (e.key === 'ArrowLeft') turnAim(-fine);
     else if (e.key === 'ArrowRight') turnAim(fine);
@@ -410,7 +473,7 @@ export default function BilliardsTable({
               ? 'Bàn bi-a phăng với bi trắng, vàng và đỏ.'
               : `Bàn bi-a, còn bi ${remaining}.`) +
             (overlayOn
-              ? ` Mũi tên trái, phải để ngắm; lên, xuống chọn lực (${keyPower}%); Enter để đánh.`
+              ? ` Mũi tên trái, phải để ngắm; lên, xuống chọn lực (${keyPower}%); Enter để đánh. Khi được đặt bi, Alt và mũi tên để di chuyển bi cái.`
               : '')
           }
           onKeyDown={keys}
@@ -428,14 +491,46 @@ export default function BilliardsTable({
           </span>
         )}
       </div>
-      {canShoot && !running && (
+      {hasControls && (
         <div className="bi-controls" aria-label="Điều khiển cú đánh" role="group">
-          <div className="bi-row">
+          <div className="bi-shot-row">
+            <label className="bi-power">
+              <span>
+                Lực đánh <strong>{keyPower}%</strong>
+              </span>
+              <input
+                type="range"
+                min="5"
+                max="100"
+                step="1"
+                value={keyPower}
+                disabled={!overlayOn}
+                aria-label="Lực đánh"
+                aria-valuetext={`${keyPower}%`}
+                onChange={(e) => setKeyPower(Number(e.target.value))}
+              />
+            </label>
+            <Button
+              variant="primary"
+              className="bi-shoot"
+              disabled={!overlayOn || !placeOk}
+              onClick={() => strike(keyPower / 100)}
+            >
+              {running || waiting ? (
+                <LoaderCircle className="bi-spinner" size={18} />
+              ) : (
+                <Play size={18} />
+              )}
+              Đánh bi
+            </Button>
+          </div>
+          <div className="bi-fine-controls">
+            <span className="bi-control-label">Ngắm</span>
             <Button
               variant="ghost"
               aria-label="Xoay hướng ngắm sang trái"
               onClick={() => turnAim(-0.4)}
-              disabled={running}
+              disabled={!overlayOn}
             >
               <RotateCcw size={16} />
             </Button>
@@ -443,18 +538,44 @@ export default function BilliardsTable({
               variant="ghost"
               aria-label="Xoay hướng ngắm sang phải"
               onClick={() => turnAim(0.4)}
-              disabled={running}
+              disabled={!overlayOn}
             >
               <RotateCw size={16} />
             </Button>
-            <SpinPicker spin={spin} onChange={setSpin} disabled={running} carom={carom} />
-            <p className="muted bi-hint">
-              {state.ballInHand
-                ? 'Kéo bi trắng để đặt. Kéo trên bàn để ngắm, nắm cây cơ kéo ra sau rồi thả để đánh.'
-                : 'Kéo trên bàn để ngắm. Nắm cây cơ kéo ra sau, càng xa càng mạnh, rồi thả tay để đánh.'}
-            </p>
+            {state.ballInHand && (
+              <Button
+                variant="ghost"
+                disabled={!overlayOn}
+                aria-pressed={placing}
+                onClick={() => setPlacing(!placing)}
+              >
+                <Crosshair size={16} /> Đặt bi cái
+              </Button>
+            )}
+            <details className="bi-spin-options">
+              <summary>Chỉnh xoáy</summary>
+              <div className="bi-spin-popover">
+                <SpinPicker spin={spin} onChange={setSpin} disabled={!overlayOn} carom={carom} />
+                <Button
+                  variant="ghost"
+                  disabled={!overlayOn}
+                  onClick={() => setSpin({ x: 0, y: 0 })}
+                >
+                  Bỏ xoáy
+                </Button>
+              </div>
+            </details>
           </div>
-          {!placeOk && <p className="bi-warning">Không đặt bi cái ở đó được.</p>}
+          <p className="muted bi-hint">
+            {placing
+              ? 'Chạm vị trí trên bàn để đặt bi cái, rồi tắt “Đặt bi cái” để ngắm.'
+              : 'Chạm hoặc kéo trên bàn để ngắm · Chọn lực rồi đánh.'}
+          </p>
+          {!placeOk && (
+            <p className="bi-warning" role="alert">
+              Vị trí đang chồng bi hoặc ngoài vùng được đặt. Hãy chọn một chỗ trống.
+            </p>
+          )}
         </div>
       )}
     </div>
@@ -518,7 +639,9 @@ function SpinPicker({
         onPointerMove={(e) => {
           if (!disabled && e.buttons) set(e);
         }}
-        onDoubleClick={() => onChange({ x: 0, y: 0 })}
+        onDoubleClick={() => {
+          if (!disabled) onChange({ x: 0, y: 0 });
+        }}
         onKeyDown={(e) => {
           if (disabled) return;
           const moves: Record<string, [number, number]> = {

@@ -39,7 +39,8 @@ const FOOT = { x: W * 0.75, y: H / 2 };
 /** Carom: White belongs to the first seat, Yellow to the second; Red is shared. */
 export const CAROM = { white: 0, yellow: 1, red: 2 } as const;
 
-export const ballGroup = (n: number) => (n === 8 ? 'EIGHT' : n < 8 ? 'SOLID' : 'STRIPE');
+export const ballGroup = (n: number) =>
+  n === 0 ? 'CUE' : n === 8 ? 'EIGHT' : n < 8 ? 'SOLID' : 'STRIPE';
 export const groupNames = { SOLID: 'bi trơn (1–7)', STRIPE: 'bi sọc (9–15)' } as const;
 
 // ---------------------------------------------------------------- racks
@@ -69,6 +70,13 @@ export function rack(mode: BilliardsState['mode'], random: Random): Ball[] {
       [rest[i], rest[j]] = [rest[j], rest[i]];
     }
     order = [1, rest[0], rest[1], rest[2], 8, ...rest.slice(3)];
+    // The two rear corners must belong to opposite groups.
+    if (ballGroup(order[10]) === ballGroup(order[14])) {
+      const swap = order.findIndex(
+        (n, i) => i !== 0 && i !== 4 && i !== 10 && ballGroup(n) !== ballGroup(order[10]),
+      );
+      [order[14], order[swap]] = [order[swap], order[14]];
+    }
   } else {
     // Ball 1 at the front, the 9 in the middle.
     const rest = [2, 3, 4, 5, 6, 7, 8];
@@ -237,6 +245,10 @@ export function judge(s: BilliardsState, side: Side, r: SimResult): Verdict {
   const before = (n: number) => s.balls.find((b) => b.n === n)?.on;
   if (scratch) verdict.foul = 'bi cái rơi lỗ';
   else if (r.firstHit === null) verdict.foul = 'bi cái không chạm bi nào';
+  if (!verdict.foul && s.opening && !objects.length) {
+    const rails = new Set(r.events.flatMap((e) => (e.kind === 'rail' && e.n !== 0 ? [e.n] : [])));
+    if (rails.size < 4) verdict.foul = 'phá bi chưa đủ 4 bi mục tiêu chạm băng';
+  }
 
   if (s.mode === 'NINE') {
     const lowest = Math.min(...s.balls.filter((b) => b.on && b.n > 0).map((b) => b.n));
@@ -277,7 +289,7 @@ export function judge(s: BilliardsState, side: Side, r: SimResult): Verdict {
     verdict.groups = side === 'a' ? { a: mine, b: theirs } : { a: theirs, b: mine };
   }
   verdict.potted = mine ? down.filter((n) => ballGroup(n) === mine) : down;
-  verdict.again = !verdict.foul && verdict.potted.length > 0;
+  verdict.again = !verdict.foul && (s.opening ? objects.length > 0 : verdict.potted.length > 0);
   return verdict;
 }
 
@@ -508,7 +520,10 @@ export function chooseShot(s: BilliardsState, side: Side, level: Level, random: 
 }
 
 function botTurn(s: BilliardsState, random: Random) {
-  for (let guard = 0; guard < 16 && s.status === 'PLAYING' && s.seats[s.turn]?.bot; guard++) {
+  // Every continuing shot pots a ball or scores a point. A carom run may reach 20,
+  // while a pool run is bounded by the 15 object balls plus an 8 respotted on the break.
+  const maxRun = s.mode === 'CAROM' ? s.target - s.points[s.turn] : 17;
+  for (let guard = 0; guard < maxRun && s.status === 'PLAYING' && s.seats[s.turn]?.bot; guard++) {
     const side = s.turn;
     const plan = chooseShot(s, side, s.seats[side]!.level ?? 2, random);
     shoot(s, side, plan.shot, plan.place);

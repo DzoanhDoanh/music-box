@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import * as physics from '../../src/shared/billiards/physics';
 import { BILLIARDS_BOT, billiardsStateSchema } from '../../src/shared/billiards/contracts';
 import {
   CAROM,
+  ballGroup,
   chooseShot,
   createBilliardsState,
   judge,
@@ -15,7 +17,6 @@ import {
   R,
   W,
   firstContact,
-  freeSpot,
   simulate,
   type Ball,
 } from '../../src/shared/billiards/physics';
@@ -57,7 +58,10 @@ describe('Bi-a physics', () => {
     for (const x of one.balls.filter((x) => x.on)) {
       expect(x.x).toBeGreaterThanOrEqual(R - 0.01);
       expect(x.x).toBeLessThanOrEqual(W - R + 0.01);
-      expect(freeSpot(one.balls, x.x, x.y, x.n) || true).toBe(true);
+      expect(x.y).toBeGreaterThanOrEqual(R - 0.01);
+      expect(x.y).toBeLessThanOrEqual(H - R + 0.01);
+      for (const y of one.balls.filter((y) => y.on && y.n !== x.n))
+        expect(Math.hypot(x.x - y.x, x.y - y.y)).toBeGreaterThanOrEqual(2 * R - 0.1);
     }
   });
 
@@ -115,6 +119,98 @@ describe('Bi-a physics', () => {
 });
 
 describe('Bi-a rules', () => {
+  it('never assigns the cue ball to solids and allows a cleared solids player to win', () => {
+    expect(ballGroup(0)).toBe('CUE');
+    let s = table('EIGHT');
+    s.opening = false;
+    s.ballInHand = false;
+    s.groups = { a: 'SOLID', b: 'STRIPE' };
+    s.balls = [ball(0, 600, 360), ball(8, 800, 430), ball(12, 200, 300)];
+    s = transition(
+      s,
+      a,
+      'An',
+      { action: 'shoot', dx: 200, dy: 70, power: 0.55, place: null },
+      1,
+      random,
+    );
+    expect(s.result).toEqual({ winner: 'a', reason: 'EIGHT_POTTED' });
+    expect(s.balls.find((b) => b.n === 0)?.on).toBe(true);
+  });
+
+  it('racks opposite groups in the rear corners for every shuffle', () => {
+    for (let i = 0; i < 100; i++) {
+      const balls = rack('EIGHT', random);
+      expect(new Set(balls.map((b) => b.n)).size).toBe(16);
+      expect(ballGroup(balls[11].n)).not.toBe(ballGroup(balls[15].n));
+      expect(balls[5].n).toBe(8);
+    }
+  });
+
+  it.each(['EIGHT', 'NINE'] as const)(
+    '%s requires four distinct object balls on an empty break',
+    (mode) => {
+      const s = table(mode);
+      const result = {
+        balls: s.balls,
+        firstHit: 1,
+        pocketed: [],
+        railAfterHit: true,
+        cueTouched: [1],
+        duration: 1,
+      };
+      const rails = (ns: number[]) =>
+        ns.map((n) => ({ kind: 'rail' as const, n, t: 1, speed: 200 }));
+      expect(judge(s, 'a', { ...result, events: rails([0, 1, 2, 3, 3]) }).foul).toMatch(/4 bi/);
+      expect(judge(s, 'a', { ...result, events: rails([1, 2, 3, 4]) }).foul).toBeNull();
+      expect(judge(s, 'a', { ...result, pocketed: [2], events: [] }).again).toBe(true);
+    },
+  );
+
+  it('respotting the 8 on a legal break keeps the shooter; a scratch passes the turn', () => {
+    const s = table('EIGHT');
+    const result = {
+      balls: s.balls,
+      events: [],
+      firstHit: 1,
+      pocketed: [8],
+      railAfterHit: false,
+      cueTouched: [1],
+      duration: 1,
+    };
+    expect(judge(s, 'a', result)).toMatchObject({
+      again: true,
+      win: false,
+      lose: false,
+      respot: [8],
+    });
+    expect(judge(s, 'a', { ...result, pocketed: [8, 0] })).toMatchObject({
+      again: false,
+      win: false,
+      lose: false,
+      respot: [8],
+    });
+  });
+
+  it('rematches alternate the break, reset groups, and preserve shot sequence and score', () => {
+    let s = table('NINE');
+    s = transition(
+      s,
+      a,
+      'An',
+      { action: 'shoot', dx: 1, dy: 0, power: 0.2, place: null },
+      1,
+      random,
+    );
+    s = transition(s, a, 'An', { action: 'resign' }, 2, random);
+    const seq = s.seq;
+    s = transition(s, b, 'Bình', { action: 'rematch' }, 3, random);
+    expect(s.seq).toBe(seq);
+    expect(s.turn).toBe('b');
+    expect(s.score[b]).toBe(1);
+    expect(s.groups).toEqual({ a: null, b: null });
+    expect(s.opening).toBe(true);
+  });
   it('racks 16 balls with the 8 in the middle, 10 for 9 bi, 3 for phăng', () => {
     const eight = rack('EIGHT', random);
     expect(eight).toHaveLength(16);
@@ -242,6 +338,41 @@ describe('Bi-a rules', () => {
     );
     // After our shot, the computer played until the turn came back (or the rack ended).
     expect(next.turn === 'a' || next.status === 'FINISHED').toBe(true);
+  });
+
+  it('a computer run can finish a 20-point carom game without getting stuck at 16', () => {
+    const s = createBilliardsState(
+      id,
+      room,
+      a,
+      'An',
+      { name: 'Phăng 20', mode: 'CAROM', bot: 1, target: 20 },
+      0,
+      random,
+    );
+    const simulation = vi.spyOn(physics, 'simulate').mockImplementation((balls, cue) => ({
+      balls,
+      events: [],
+      pocketed: [],
+      firstHit: 2,
+      railAfterHit: false,
+      cueTouched: cue === CAROM.yellow ? [0, 2] : [2],
+      duration: 0,
+    }));
+    try {
+      const next = transition(
+        s,
+        a,
+        'An',
+        { action: 'shoot', dx: 1, dy: 0, power: 0.5, place: null },
+        1,
+        random,
+      );
+      expect(next.points.b).toBe(20);
+      expect(next.result).toEqual({ winner: 'b', reason: 'POINTS' });
+    } finally {
+      simulation.mockRestore();
+    }
   });
 
   it('a player who leaves the room loses the rack', () => {

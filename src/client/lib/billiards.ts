@@ -3,7 +3,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { api, supabase } from './api';
 import { RealtimeService } from './realtime';
-import { AppError } from '../../shared/domain';
 import { isConnectionError } from '../../shared/auth-errors';
 import type {
   BilliardsCommand,
@@ -55,6 +54,7 @@ export function useBilliards(room: string, actor: string, game: string) {
   const key = useMemo(() => ['billiards', room, actor, game], [room, actor, game]);
   const endpoint = `/rooms/${room}/billiards/${game}`;
   const [pending, setPending] = useState(false);
+  const sending = useRef(false);
   const query = useQuery({
     queryKey: key,
     retry: false,
@@ -99,7 +99,8 @@ export function useBilliards(room: string, actor: string, game: string) {
   const send = useCallback(
     async (command: BilliardsCommand) => {
       const current = latest.current;
-      if (!current || pending) return;
+      if (!current || sending.current) return;
+      sending.current = true;
       setPending(true);
       try {
         const result = await api<BilliardsSnapshot>(
@@ -108,17 +109,20 @@ export function useBilliards(room: string, actor: string, game: string) {
           crypto.randomUUID(),
           actor,
         );
-        client.setQueryData(key, result);
+        client.setQueryData<BilliardsSnapshot>(key, (old) =>
+          old && old.state.version > result.state.version ? old : result,
+        );
         return result;
       } catch (error) {
-        if (error instanceof AppError && error.code === 'BILLIARDS_STALE')
-          await client.invalidateQueries({ queryKey: key });
+        // An ambiguous response may have committed. Reconcile before another shot.
+        await client.invalidateQueries({ queryKey: key });
         toast.error(error instanceof Error ? error.message : 'Chưa thực hiện được thao tác.');
       } finally {
+        sending.current = false;
         setPending(false);
       }
     },
-    [endpoint, actor, client, key, pending],
+    [endpoint, actor, client, key],
   );
   return { query, send, pending };
 }

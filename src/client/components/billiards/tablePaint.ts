@@ -83,8 +83,8 @@ function holes() {
 
 /** Wooden frame, cushions, cloth, lamps, pockets and markings. */
 export function paintTable(ctx: CanvasRenderingContext2D, carom: boolean) {
-  const cloth = carom ? ['#3b86d6', '#2766ad', '#17457a'] : ['#2fae69', '#1f8a51', '#125e36'];
-  const cushion = carom ? '#1d5797' : '#167444';
+  const cloth = carom ? ['#2876ad', '#195889', '#123653'] : ['#188775', '#116655', '#0b463b'];
+  const cushion = carom ? '#164569' : '#0a493e';
 
   // Shadow of the table on the page.
   ctx.save();
@@ -92,17 +92,17 @@ export function paintTable(ctx: CanvasRenderingContext2D, carom: boolean) {
   ctx.shadowBlur = 30;
   ctx.shadowOffsetY = 10;
   roundRect(ctx, -RAIL, -RAIL, W + 2 * RAIL, H + 2 * RAIL, 26);
-  ctx.fillStyle = '#3a1d0b';
+  ctx.fillStyle = '#080f16';
   ctx.fill();
   ctx.restore();
 
   // Rails: dark walnut with long grain and a polished bevel.
   const wood = ctx.createLinearGradient(0, -RAIL, 0, H + RAIL);
-  wood.addColorStop(0, '#7a4521');
-  wood.addColorStop(0.08, '#5e3216');
-  wood.addColorStop(0.5, '#6a3a1a');
-  wood.addColorStop(0.92, '#4f2810');
-  wood.addColorStop(1, '#3d1e0b');
+  wood.addColorStop(0, '#35404a');
+  wood.addColorStop(0.08, '#202b31');
+  wood.addColorStop(0.5, '#293039');
+  wood.addColorStop(0.92, '#172026');
+  wood.addColorStop(1, '#0b1219');
   roundRect(ctx, -RAIL, -RAIL, W + 2 * RAIL, H + 2 * RAIL, 26);
   ctx.fillStyle = wood;
   ctx.fill();
@@ -111,7 +111,7 @@ export function paintTable(ctx: CanvasRenderingContext2D, carom: boolean) {
   const rand = seeded(5);
   for (let i = 0; i < 70; i++) {
     const horizontal = i < 46;
-    ctx.strokeStyle = `rgba(${rand() > 0.5 ? '255,210,160' : '30,12,2'},${0.05 + rand() * 0.07})`;
+    ctx.strokeStyle = `rgba(${rand() > 0.5 ? '215,225,235' : '0,5,12'},${0.025 + rand() * 0.04})`;
     ctx.lineWidth = 0.6 + rand() * 1.6;
     ctx.beginPath();
     if (horizontal) {
@@ -130,8 +130,12 @@ export function paintTable(ctx: CanvasRenderingContext2D, carom: boolean) {
   ctx.restore();
   // Bevel: light along the outer edge, a darker lip where the rail meets the cushion.
   ctx.lineWidth = 2.5;
-  ctx.strokeStyle = 'rgba(255,220,180,0.22)';
+  ctx.strokeStyle = '#bfa77a';
   roundRect(ctx, -RAIL + 2, -RAIL + 2, W + 2 * RAIL - 4, H + 2 * RAIL - 4, 24);
+  ctx.stroke();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = 'rgba(238,224,186,0.22)';
+  roundRect(ctx, -RAIL + 7, -RAIL + 7, W + 2 * RAIL - 14, H + 2 * RAIL - 14, 21);
   ctx.stroke();
   ctx.strokeStyle = 'rgba(0,0,0,0.45)';
   ctx.lineWidth = 3;
@@ -152,11 +156,20 @@ export function paintTable(ctx: CanvasRenderingContext2D, carom: boolean) {
   // Two lamps hang over the table.
   for (const lx of [W * 0.3, W * 0.7]) {
     const lamp = ctx.createRadialGradient(lx, H / 2, 10, lx, H / 2, 330);
-    lamp.addColorStop(0, 'rgba(255,250,225,0.16)');
+    lamp.addColorStop(0, 'rgba(221,255,241,0.08)');
     lamp.addColorStop(1, 'rgba(255,250,225,0)');
     ctx.fillStyle = lamp;
     ctx.fillRect(-CUSHION, -CUSHION, W + 2 * CUSHION, H + 2 * CUSHION);
   }
+  // An understated cloth mark, away from the opening rack and the cue ball.
+  ctx.save();
+  ctx.fillStyle = 'rgba(220,255,239,0.09)';
+  ctx.font = '600 23px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('R O O M T U N E', W / 2, H / 2 - 12);
+  ctx.font = '500 9px system-ui, sans-serif';
+  ctx.fillText('B I L L I A R D S   C L U B', W / 2, H / 2 + 10);
+  ctx.restore();
 
   // Cushions: rubber noses that taper into each pocket mouth.
   const pockets = carom ? [] : holes();
@@ -215,7 +228,7 @@ export function paintTable(ctx: CanvasRenderingContext2D, carom: boolean) {
             : ctx.createLinearGradient(W + CUSHION, 0, W, 0);
     inward.addColorStop(0, cushion);
     inward.addColorStop(0.7, cushion);
-    inward.addColorStop(1, carom ? '#4f97e0' : '#3cc27c');
+    inward.addColorStop(1, carom ? '#4b91ba' : '#359a80');
     ctx.fillStyle = inward;
     ctx.fill();
   }
@@ -247,9 +260,9 @@ export function paintTable(ctx: CanvasRenderingContext2D, carom: boolean) {
     ctx.beginPath();
     ctx.arc(p.x, p.y, p.r + 6, 0, Math.PI * 2);
     const rim = ctx.createRadialGradient(p.x, p.y, p.r - 2, p.x, p.y, p.r + 6);
-    rim.addColorStop(0, '#2a1a10');
-    rim.addColorStop(0.6, '#4a2e1c');
-    rim.addColorStop(1, 'rgba(60,35,20,0)');
+    rim.addColorStop(0, '#111b20');
+    rim.addColorStop(0.65, '#887856');
+    rim.addColorStop(1, '#252a2c');
     ctx.fillStyle = rim;
     ctx.fill();
     const hole = ctx.createRadialGradient(p.x - 4, p.y - 4, 2, p.x, p.y, p.r);
