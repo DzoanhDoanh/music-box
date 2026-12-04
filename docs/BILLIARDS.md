@@ -21,6 +21,8 @@ Chọn canvas bằng Tab: trái/phải chỉnh ngắm, Shift chỉnh nhỏ, lên
 
 Bàn giữ đúng tỉ lệ 2:1, xoay dọc trên điện thoại. Màn hình rộng đặt lực và nút đánh cạnh bàn. Trạng thái lượt và hai người chơi nằm ngay trên mặt bàn. Canvas theo mật độ điểm ảnh thiết bị; mặt bàn được vẽ đệm một lần mỗi kích thước. Hướng dẫn trong bàn giải thích luật hiện hành.
 
+Khi thắng, sau khi bi dừng sẽ xuất hiện cúp vàng, vòng sáng và pháo giấy trên bàn; thẻ người thắng được tô vàng. Hiệu ứng tự thu gọn sau 4,6 giây, có nút đóng và xem lại. Mở lại ván đã kết thúc chỉ hiện kết quả, không tự chạy hiệu ứng lần nữa. Chế độ giảm chuyển động tắt hoạt ảnh trang trí. Nhạc chiến thắng ngắn dùng cùng tùy chọn âm thanh của bàn, chỉ phát khi trình duyệt đã cho phép âm thanh; tắt âm thanh, chơi ván mới hoặc rời bàn sẽ dừng hiệu ứng.
+
 ## Đồng bộ và khôi phục
 
 - Máy chủ quyết định cú đánh, kiểm tra thành viên/lượt/phiên bản; PostgreSQL lưu phiên bản cùng receipt.

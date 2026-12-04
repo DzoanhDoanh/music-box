@@ -104,3 +104,35 @@ export function playTableSound(sound: TableSound, strength = 1) {
     tone(ctx, now + 0.06, 110, 70, 0.3, 0.3);
   }
 }
+
+/** A short, cancellable fanfare. Never unlock audio without a user gesture. */
+export function playTableVictory() {
+  if (!tableSoundOn() || document.hidden || context?.state !== 'running') return;
+  const ctx = context;
+  const level = ctx.createGain();
+  level.gain.value = 0.075;
+  level.connect(ctx.destination);
+  const notes = [523.25, 659.25, 783.99, 1046.5];
+  const oscillators = notes.map((frequency, i) => {
+    const oscillator = ctx.createOscillator();
+    const envelope = ctx.createGain();
+    const start = ctx.currentTime + i * 0.13;
+    oscillator.type = 'triangle';
+    oscillator.frequency.value = frequency;
+    envelope.gain.setValueAtTime(0, start);
+    envelope.gain.linearRampToValueAtTime(0.6, start + 0.015);
+    envelope.gain.exponentialRampToValueAtTime(0.001, start + 0.45);
+    oscillator.connect(envelope).connect(level);
+    oscillator.onended = () => {
+      oscillator.disconnect();
+      envelope.disconnect();
+    };
+    oscillator.start(start);
+    oscillator.stop(start + 0.5);
+    return oscillator;
+  });
+  return () => {
+    level.disconnect();
+    for (const oscillator of oscillators) oscillator.stop();
+  };
+}

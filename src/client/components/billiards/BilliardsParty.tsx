@@ -34,6 +34,7 @@ import { setTableSoundOn, tableSoundOn } from '../../lib/billiards-sound';
 import DeleteResource from '../DeleteResource';
 import { AsyncButton, Button, Confirm, ErrorState, Loading, Modal } from '../ui';
 import BilliardsTable, { type Playing } from './BilliardsTable';
+import BilliardsVictory from './BilliardsVictory';
 import './billiards.css';
 
 const statusNames: Record<BilliardsState['status'], string> = {
@@ -397,7 +398,9 @@ function BilliardsMatch({ snapshot, game }: { snapshot: Snapshot; game: string }
           canShoot={myTurn && !pending && !query.error}
           onAnimating={onAnimating}
           onShoot={async (shot, place) => Boolean(await send({ action: 'shoot', ...shot, place }))}
-        />
+        >
+          <BilliardsVictory state={display} me={me} sound={sound} summary={resultText(display)} />
+        </BilliardsTable>
       </div>
       <div className="bi-layout">
         <section className="bi-card" aria-label="Trạng thái ván">
@@ -595,7 +598,13 @@ function PlayerCard({
       ? state.balls.filter((b) => b.on && ballGroup(b.n) === group).map((b) => b.n)
       : [];
   return (
-    <div className={'bi-player' + (active ? ' turn' : '')}>
+    <div
+      className={
+        'bi-player' +
+        (active ? ' turn' : '') +
+        (state.status === 'FINISHED' && state.result?.winner === side ? ' winner' : '')
+      }
+    >
       <strong>
         {seat ? seat.name : 'Ghế trống'}
         {seat?.id === me && !seat.bot ? ' (bạn)' : ''}

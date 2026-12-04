@@ -364,13 +364,62 @@ test('the winning 8 rolls before the result is announced; rematch resets the tab
   await expect.poll(() => fixture.tables.get(id)!.status).toBe('FINISHED');
   await expect(status(page, 'Bi đang lăn')).toBeVisible();
   await expect(status(page, 'An thắng')).toHaveCount(0);
+  await expect(page.getByTestId('billiards-celebration')).toHaveCount(0);
   await settle(page);
   await expect(status(page, 'An thắng')).toBeVisible();
+  const celebration = page.getByTestId('billiards-celebration');
+  await expect(celebration).toBeVisible();
+  await expect(celebration.getByText('Bạn chiến thắng!')).toBeVisible();
+  await noHorizontalScroll(page);
+  await page.screenshot({
+    path: `test-results/billiards/victory-${test.info().project.name}.png`,
+    fullPage: true,
+  });
+  await page.getByRole('button', { name: 'Thu gọn hiệu ứng chiến thắng' }).click();
+  await expect(celebration).toHaveCount(0);
+  await page.getByRole('button', { name: 'Xem lại hiệu ứng chiến thắng' }).click();
+  await expect(celebration).toBeVisible();
   await page.getByRole('button', { name: /Ván mới/ }).click();
   await expect(status(page, 'Bình đang đánh')).toBeVisible();
+  await expect(celebration).toHaveCount(0);
   expect(fixture.tables.get(id)!.balls).toHaveLength(16);
   expect(fixture.tables.get(id)!.score[state.seats.a!.id]).toBe(1);
   await expect(page.getByRole('button', { name: 'Đánh bi', exact: true })).toBeDisabled();
+});
+
+test('a saved victory stays quiet on refresh and replay respects reduced motion', async ({
+  page,
+  context,
+}) => {
+  const fixture = await billiardsFixture(context);
+  await openLobby(page);
+  await page.getByRole('button', { name: /Mở bàn/ }).click();
+  await expect(table(page)).toBeVisible();
+  const state = [...fixture.tables.values()][0];
+  state.status = 'FINISHED';
+  state.result = { winner: 'b', reason: 'RESIGN' };
+  state.seats.b!.name = 'Người chơi có tên dài để kiểm tra bố cục';
+  state.score[state.seats.b!.id] = 1;
+  state.version++;
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.reload();
+  await expect(page.locator('.bi-victory-summary')).toBeVisible();
+  const celebration = page.getByTestId('billiards-celebration');
+  await expect(celebration).toHaveCount(0);
+  await page.getByRole('button', { name: 'Xem lại hiệu ứng chiến thắng' }).click();
+  await expect(celebration.getByText('Chiến thắng!', { exact: true })).toBeVisible();
+  await expect(page.locator('.bi-victory-effects')).toBeHidden();
+  expect(
+    await page.locator('.bi-victory-medal').evaluate((el) => getComputedStyle(el).animationName),
+  ).toBe('none');
+  await noHorizontalScroll(page);
+  const axe = await new AxeBuilder({ page }).include('.bi-match').analyze();
+  expect(axe.violations.filter((v) => ['critical', 'serious'].includes(v.impact ?? ''))).toEqual(
+    [],
+  );
+  await expect(celebration).toHaveCount(0, { timeout: 6000 });
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(celebration).toHaveCount(0);
 });
 
 test('table, touch placement and help remain usable across compact, landscape and wide views', async ({

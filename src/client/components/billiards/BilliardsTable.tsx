@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Crosshair, LoaderCircle, Play, RotateCcw, RotateCw } from 'lucide-react';
 import type { BilliardsState } from '../../../shared/billiards/contracts';
 import { HEAD_STRING, cueOf, targets, type Side } from '../../../shared/billiards/engine';
@@ -51,6 +51,7 @@ export default function BilliardsTable({
   canShoot,
   onShoot,
   onAnimating,
+  children,
 }: {
   state: BilliardsState;
   /** The viewer's seat, or null for a spectator. */
@@ -59,6 +60,7 @@ export default function BilliardsTable({
   onShoot: (shot: Shot, place: Place | null) => Promise<boolean>;
   /** The shot being played on screen, or null when the table is still. */
   onAnimating: (playing: Playing) => void;
+  children?: ReactNode;
 }) {
   const carom = state.mode === 'CAROM';
   const wrap = useRef<HTMLDivElement>(null);
@@ -460,6 +462,7 @@ export default function BilliardsTable({
   return (
     <div className="bi-table-wrap" ref={wrap}>
       <div className="bi-canvas-box" style={{ width: layout.width, height: layout.height }}>
+        {children}
         <canvas
           ref={canvas}
           className={'bi-canvas' + (overlayOn ? ' active' : '')}
